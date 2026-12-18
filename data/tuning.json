@@ -27,7 +27,7 @@
   "edge_margin_px": 32,
   "show_guide": true,
   "guide_toggle_px": 150,
-  "game_speed": 0.5,
+  "game_speed": 1.0,
   "opening_hit_damage": 3,
   "opening_hit_posture": 2,
   "qte_min_len": 6,
