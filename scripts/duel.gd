@@ -50,6 +50,10 @@ var casting := false
 var cast_input: Array = []
 var combos: Array = []
 var combo_input: Array = []
+# Opening quick-time prompt: random directions to flick in order.
+var qte_seq: Array = []  # direction indices
+var qte_pos := 0
+var opening_start_ms := 0.0
 
 # Touch tracking
 var touch_start := Vector2.ZERO
@@ -182,10 +186,26 @@ func _end_string() -> void:
 
 func _enter_opening() -> void:
 	phase = Phase.OPENING
+	opening_start_ms = clock_ms
 	var length := t("opening_base_ms") + perfects_this_string * t("opening_per_perfect_ms")
 	phase_end_ms = clock_ms + minf(length, t("opening_max_ms"))
 	casting = false
 	cast_input.clear()
+	_roll_qte()
+
+
+## Random prompt for this opening. No direction twice in a row, and never a
+## straight reversal, so each flick reads as a fresh move.
+func _roll_qte() -> void:
+	qte_seq.clear()
+	qte_pos = 0
+	var n := randi_range(int(t("qte_min_len")), int(t("qte_max_len")))
+	var four := int(t("qte_directions")) == 4
+	while qte_seq.size() < n:
+		var d: int = ([0, 2, 4, 6][randi() % 4]) if four else randi() % 8
+		if not qte_seq.is_empty() and (d == qte_seq[-1] or d == (qte_seq[-1] + 4) % 8):
+			continue
+		qte_seq.append(d)
 
 
 func _enter_break() -> void:
@@ -435,7 +455,7 @@ func _on_swipe(dir: int) -> void:
 			if casting:
 				_cast_step(dir)
 			else:
-				_weapon_hit(dir)
+				_qte_step(dir)
 		Phase.BREAK:
 			_weapon_hit(dir)
 
@@ -473,6 +493,37 @@ func _weapon_hit(dir: int) -> void:
 			if phase == Phase.OPENING:
 				_enter_pause(t("after_opening_pause_ms"))
 			return
+
+
+## A flick during an opening's prompt. The right direction is a hit and
+## moves on; the last one lands a finisher. A wrong flick ends the opening.
+func _qte_step(dir: int) -> void:
+	if qte_pos >= qte_seq.size():
+		return
+	if dir != qte_seq[qte_pos]:
+		_flash(Color(0.6, 0.6, 0.7), "Missed")
+		_enter_pause(t("after_opening_pause_ms"))
+		return
+	qte_pos += 1
+	_damage_enemy(t("opening_hit_damage"))
+	attack_hit.emit(dir)
+	if phase != Phase.OPENING:
+		return
+	_add_posture(t("opening_hit_posture"))
+	if phase != Phase.OPENING:
+		return
+	if qte_pos < qte_seq.size():
+		_flash(Color(1, 1, 1), "-%d" % int(t("opening_hit_damage")))
+		return
+	_damage_enemy(t("qte_finisher_damage"))
+	if phase != Phase.OPENING:
+		return
+	_add_posture(t("qte_finisher_posture"))
+	_flash(Color(1, 0.85, 0.4), "Combo!")
+	add_fx("slash_x", 320)
+	attack_hit.emit(dir)
+	if phase == Phase.OPENING:
+		_enter_pause(t("after_opening_pause_ms"))
 
 
 func _any_prefix(list: Array, input: Array) -> bool:
@@ -647,7 +698,7 @@ func _draw() -> void:
 	match phase:
 		Phase.OPENING:
 			var left := (phase_end_ms - clock_ms) / 1000.0
-			info = ("DRAWING  %.1fs" % left) if casting else "OPENING  flick to hit, draw a spell  %.1fs" % left
+			info = ("DRAWING  %.1fs" % left) if casting else "OPENING  follow the arrows, or draw a spell  %.1fs" % left
 		Phase.BREAK:
 			info = ("DRAWING  %.1fs" if casting else "BREAK  flick, combo or spell  %.1fs") % ((phase_end_ms - clock_ms) / 1000.0)
 		Phase.WON:
@@ -660,6 +711,8 @@ func _draw() -> void:
 	_draw_effects(center, font)
 	_draw_debuffs(size, center, font)
 
+	if phase == Phase.OPENING and not casting:
+		_draw_qte(center)
 	if _attack_window():
 		_draw_spell_list(size, font)
 		if touch_active and stroke.size() >= 2 and casting:
@@ -683,8 +736,9 @@ func _draw() -> void:
 ## entry that still matches; while casting, entries that can't match fade out.
 func _draw_spell_list(size: Vector2, font: Font) -> void:
 	var y := size.y * 0.3
-	y = _draw_move_list(combos, combo_input, not casting, false, y, size, font, Color(1, 0.8, 0.4))
-	y += 10
+	if phase == Phase.BREAK:  # weapon combos are a break thing; openings use the prompt
+		y = _draw_move_list(combos, combo_input, not casting, false, y, size, font, Color(1, 0.8, 0.4))
+		y += 10
 	_draw_move_list(spells, cast_input, casting, casting, y, size, font, Color(0.45, 0.85, 1.0))
 
 
@@ -705,6 +759,31 @@ func _draw_move_list(list: Array, input: Array, active: bool, fade_others: bool,
 			_draw_arrow(Vector2(arrows_x + i * 50, y), DIR_NAMES.find(sym[i]), 16.0, col, 4.0 if done else 3.0)
 		y += 42
 	return y
+
+
+## The opening's prompt: a row of big arrows over the enemy. Done ones turn
+## gold, the current one is large and pulses, a bar under it shows time left.
+func _draw_qte(center: Vector2) -> void:
+	var gap := 96.0
+	var y := center.y - 30.0
+	var x0 := center.x - (qte_seq.size() - 1) * gap / 2.0
+	var pulse := 0.5 + 0.5 * sin(clock_ms / 60.0)
+	for i in qte_seq.size():
+		var c := Vector2(x0 + i * gap, y)
+		if i < qte_pos:
+			_draw_arrow(c, qte_seq[i], 26.0, Color(1, 0.8, 0.35, 0.9), 6.0)
+		elif i == qte_pos:
+			draw_circle(c, 46.0, Color(0, 0, 0, 0.45))
+			draw_arc(c, 46.0, 0, TAU, 40, Color(1, 1, 1, 0.5 + 0.5 * pulse), 3.0, true)
+			_draw_arrow(c, qte_seq[i], 32.0, Color(1, 1, 1), 8.0)
+		else:
+			draw_circle(c, 34.0, Color(0, 0, 0, 0.35))
+			_draw_arrow(c, qte_seq[i], 22.0, Color(1, 1, 1, 0.7), 4.0)
+	var total := maxf(phase_end_ms - opening_start_ms, 1.0)
+	var frac := clampf((phase_end_ms - clock_ms) / total, 0.0, 1.0)
+	var w := (qte_seq.size() - 1) * gap + 80.0
+	draw_rect(Rect2(Vector2(center.x - w / 2.0, y + 60), Vector2(w, 6)), Color(1, 1, 1, 0.15))
+	draw_rect(Rect2(Vector2(center.x - w / 2.0, y + 60), Vector2(w * frac, 6)), Color(1, 0.8, 0.35, 0.9))
 
 
 func _draw_arrow(c: Vector2, dir: int, r: float, col: Color, width: float) -> void:

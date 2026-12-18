@@ -74,25 +74,34 @@ func _run() -> void:
 	_open()
 	_stroke(C, [UP, DOWN, UP])
 	_check(d.phase == d.Phase.PAUSE and d.message == "Fizzle", "unknown shape fizzles")
-	# Single flicks are weapon hits; a slightly bent flick is still one hit
+	# Openings deal a random arrow prompt: no repeats or straight reversals
+	var clean := true
+	for i in 200:
+		d._roll_qte()
+		if d.qte_seq.size() < 3 or d.qte_seq.size() > 4:
+			clean = false
+		for j in range(1, d.qte_seq.size()):
+			if d.qte_seq[j] == d.qte_seq[j - 1] or d.qte_seq[j] == (d.qte_seq[j - 1] + 4) % 8:
+				clean = false
+	_check(clean, "prompt is 3-4 arrows, no repeats or reversals")
+	# Following the prompt: each flick hits for 3, the last lands the finisher
 	_open()
+	_set_qte([UP, RIGHT, DL])
 	hp = d.enemy_hp
-	_stroke(C, [RIGHT])
-	_stroke(C, [Vector2(110, 0), Vector2(45, -45)])
-	_check(d.enemy_hp == hp - 6 and d.phase == d.Phase.OPENING, "flicks hit for 3 each, opening continues")
-	# Cross combo: four separate flicks, then the opening ends
+	_stroke(C, [UP])
+	_stroke(C, [Vector2(110, 0), Vector2(45, -45)])  # a slightly bent flick still reads
+	_check(d.enemy_hp == hp - 6 and d.phase == d.Phase.OPENING and d.qte_pos == 2, "prompt flicks hit for 3 each, opening continues")
+	_stroke(C, [DL])
+	_check(d.enemy_hp == hp - 9 - 8 and d.phase == d.Phase.PAUSE, "finishing the prompt: +8 finisher, opening ends (hp %s -> %s)" % [hp, d.enemy_hp])
+	# A wrong flick ends the opening with no damage
 	_open()
+	_set_qte([UP, RIGHT, DL])
 	hp = d.enemy_hp
-	for v in [UP, RIGHT, DOWN, LEFT]:
-		_stroke(C, [v])
-	_check(d.enemy_hp == hp - 22 and d.phase == d.Phase.PAUSE, "Cross combo deals 22 (hp %s -> %s)" % [hp, d.enemy_hp])
+	_stroke(C, [LEFT])
+	_check(d.enemy_hp == hp and d.phase == d.Phase.PAUSE and d.message == "Missed", "wrong flick ends the opening")
+	# Flick, then a spell, in one opening
 	_open()
-	d.posture = 0
-	for v in [UR, DR, DL, UL]:
-		_stroke(C, [v])
-	_check(d.posture == 33, "X combo adds 8 + 25 posture (%s)" % d.posture)
-	# Flicks, then a spell, in one opening
-	_open()
+	_set_qte([LEFT, UP, RIGHT])
 	hp = d.enemy_hp
 	_stroke(C, [LEFT])
 	_stroke(C, [UR, DR, UR])
@@ -140,7 +149,14 @@ func _run() -> void:
 	quit(0 if ok else 1)
 
 
+func _set_qte(vs: Array) -> void:
+	d.qte_seq = vs.map(func(v): return d._dir_index(v))
+	d.qte_pos = 0
+
+
 func _open() -> void:
+	d.qte_seq = [0, 2, 4]
+	d.qte_pos = 0
 	d.enemy_hp = 100.0
 	d.burn_until = -1.0
 	d.shock_until = -1.0
