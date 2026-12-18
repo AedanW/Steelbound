@@ -31,6 +31,7 @@ var strike_dir := 0
 var windup_start_ms := 0.0
 var impact_ms := 0.0
 var perfects_this_string := 0
+var missed_this_string := false
 
 # Debuffs on the enemy (clock_ms they run out)
 var burn_until := -1.0
@@ -120,6 +121,7 @@ func _start_string() -> void:
 	phase = Phase.STRING
 	strikes_left = randi_range(int(t("string_min_strikes")), int(t("string_max_strikes")))
 	perfects_this_string = 0
+	missed_this_string = false
 	_next_strike(clock_ms)
 
 
@@ -146,6 +148,7 @@ func _resolve_strike(parried: bool, perfect: bool) -> void:
 		_flash(Color(1, 0.9, 0.4) if perfect else Color(0.6, 0.8, 1.0), "PERFECT" if perfect else "Parry")
 		add_fx("spark_perfect" if perfect else "spark", 220)
 	else:
+		missed_this_string = true
 		player_hp -= t("damage_taken_per_hit")
 		_flash(Color(1, 0.2, 0.2), "Hit!")
 		if player_hp <= 0:
@@ -154,15 +157,25 @@ func _resolve_strike(parried: bool, perfect: bool) -> void:
 	if phase == Phase.BREAK:
 		return
 	if strikes_left > 0:
-		# After a hit the enemy resets before the next strike, so a missed parry
-		# reads as a beat rather than rolling straight into the next swing.
+		# A miss costs a short flinch, then the string carries on: the penalty
+		# is the lost opening at the end, not a stop in the flow.
 		# An early parry doesn't cut the swing short: the next strike waits
 		# until this one has landed on the block.
-		var gap := t("gap_between_strikes_ms") if parried else t("hit_recovery_ms")
+		var gap := t("gap_between_strikes_ms") if parried else t("miss_flinch_ms")
 		_next_strike(maxf(clock_ms, impact_ms) + gap)
 	elif clock_ms < impact_ms:
 		phase = Phase.SETTLE
 		phase_end_ms = impact_ms + t("settle_after_impact_ms")
+	else:
+		_end_string()
+
+
+## A string has finished. A clean string earns an opening; any miss in it
+## means the enemy keeps the initiative and goes again after a short beat.
+func _end_string() -> void:
+	if missed_this_string and t("miss_cancels_opening") > 0.0:
+		_flash(Color(1, 0.35, 0.3), "No opening")
+		_enter_pause(t("pause_after_missed_string_ms"))
 	else:
 		_enter_opening()
 
@@ -214,7 +227,7 @@ func _process(delta: float) -> void:
 				_resolve_strike(false, false)
 		Phase.SETTLE:
 			if clock_ms >= phase_end_ms:
-				_enter_opening()
+				_end_string()
 		Phase.OPENING, Phase.BREAK:
 			if clock_ms >= phase_end_ms:
 				if phase == Phase.OPENING and casting:

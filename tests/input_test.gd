@@ -118,11 +118,24 @@ func _run() -> void:
 	d.player_hp = 100
 	_stroke(C, [RIGHT])
 	_check(d.player_hp == 100, "early swipe ignored (hp %s)" % d.player_hp)
-	# A failed parry gives the enemy a reset beat before the next strike
+	# A failed parry hurts, then a short flinch (after the swing lands) and the string carries on
+	d.missed_this_string = false
 	d.clock_ms = d.impact_ms - 100
+	var landed: float = d.impact_ms
 	_stroke(C, [Vector2.RIGHT.rotated((d.strike_dir + 4) * PI / 4.0) * 110])
-	var beat: float = d.windup_start_ms - d.clock_ms
-	_check(d.player_hp == 90 and beat >= 600, "wrong parry hurts, then %d ms reset" % beat)
+	var beat: float = d.windup_start_ms - landed
+	_check(d.player_hp == 90 and d.phase == d.Phase.STRING and absf(beat - d.t("miss_flinch_ms")) < 1, "wrong parry hurts, then %d ms flinch" % beat)
+	# A string with a miss in it ends with no opening
+	d.strikes_left = 0
+	d.clock_ms = d.impact_ms
+	d._try_parry(d.strike_dir)
+	_check(d.phase == d.Phase.PAUSE, "missed string: no opening (%s)" % d.Phase.keys()[d.phase])
+	# A clean string still earns one
+	d._start_string()
+	d.strikes_left = 0
+	d.clock_ms = d.impact_ms
+	d._try_parry(d.strike_dir)
+	_check(d.phase == d.Phase.OPENING, "clean string: opening (%s)" % d.Phase.keys()[d.phase])
 	print("ALL PASS" if ok else "FAILURES")
 	quit(0 if ok else 1)
 
