@@ -18,12 +18,15 @@ Mostly from an iPhone, testing the web build in Safari and asking for changes by
 | `data/weapons.json` | The player's two weapon slots: opening prompt, break hits and break combos per weapon, and which mesh to show in hand |
 | `data/enemies.json` | Enemies on the start menu: name, model and per-enemy overrides of any `tuning.json` key |
 | `data/arena.json` | Camera, fighter positions, placeholder animation timing |
+| `data/map.json` | Map traversal: places, roads and their owners, encounter weights per owner |
 | `data/models.json` | The player's rigged GLB (enemy models come from `enemies.json`), plus scale and facing |
 | `models/` | Rigged character GLBs and the animation brief (`models/README.md`) |
 | `scripts/duel.gd` | Combat state machine, input, 2D HUD |
 | `scripts/arena.gd` | 3D arena: camera, primitive mannequins, poses driven by duel state |
+| `scripts/map.gd` | Map overlay (own CanvasLayer over the duel): node graph, road previews, encounter chains; launches duels in the duel's run mode |
 | `scenes/main.tscn` | Main scene |
 | `tests/sim_test.gd` | Headless bot test |
+| `tests/map_test.gd` | Map traversal: previews, chains, duel hand-off, cleared roads, defeat |
 | `tests/input_test.gd` | Drives spells (drawn strokes), flicks and combos through simulated touch |
 | `tests/screenshots.gd` | Renders still frames of set poses; add `--fake-models` to test the model loader |
 | `tests/fake_fighter.gd` | Stand-in rigged model with every expected clip |
@@ -48,6 +51,7 @@ Astra (another AI agent) works on character models in this repo under `AGENTS.md
 godot --headless --import
 godot --headless -s tests/sim_test.gd      # idle bot must lose, perfect bot must win
 godot --headless -s tests/input_test.gd    # spells, flicks and combos through simulated touch
+godot --headless -s tests/map_test.gd      # map traversal and the duel hand-off
 xvfb-run -s "-screen 0 1280x720x24" godot --rendering-driver opengl3 --resolution 1280x720 -s tests/screenshots.gd -- /tmp/shots
 godot --headless --export-release "Web" build/web/index.html
 ```
