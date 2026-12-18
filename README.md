@@ -1,4 +1,4 @@
-# Swipe Duel
+# Steelbound
 
 Godot 4.3 prototype of a swipe-duel roguelike: parry enemy strike strings, cast spells in the openings, break posture for free hits.
 
