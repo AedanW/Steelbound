@@ -69,6 +69,6 @@ godot --headless --export-release "Web" build/web/index.html
 
 Run the sim test before pushing logic changes, and the run test for anything in run.gd, hub.gd or the map's run hooks.
 
-## Skeleton (Build 35)
+## Skeleton (Build 36, Dec 18)
 
 Every system has one small sample (spec: "Skeleton build spec (Dec 18)" in the design doc). New content should go in the data files; new mechanics get a hook in `duel.gd` (traits via `_has(id)`, enemy flags via `_flag(key)`) or `run.gd`. `map.gd` works without a run (the bare map test) and with one (`run != null`). Godot 4.3 and web templates are not preinstalled in a fresh session; download them from the godotengine/godot GitHub releases.
