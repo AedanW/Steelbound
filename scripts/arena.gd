@@ -28,7 +28,7 @@ func _ready() -> void:
 	player = _make_fighter(Color(0.35, 0.55, 0.85), _v3("player_pos"), atan2(to_enemy.x, to_enemy.z))
 	duel.has_3d = true
 	duel.strike_resolved.connect(_on_strike_resolved)
-	duel.break_hit.connect(_on_break_hit)
+	duel.attack_hit.connect(_on_attack_hit)
 	duel.spell_cast.connect(_on_spell_cast)
 
 
@@ -251,7 +251,7 @@ func _on_strike_resolved(dir: int, parried: bool, _perfect: bool) -> void:
 		player_flinch_until = now + c("flinch_ms")
 
 
-func _on_break_hit(dir: int) -> void:
+func _on_attack_hit(dir: int) -> void:
 	var now: float = duel.clock_ms
 	player_pose_dir = (_dir_world(dir) + Vector3(0, 0, -1.2)).normalized()
 	player_pose_until = now + c("player_attack_pose_ms")

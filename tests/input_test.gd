@@ -44,6 +44,15 @@ func _run() -> void:
 	for v in [Vector2(100, 0), Vector2(-80, 80), Vector2(100, 0)]:
 		_swipe(Vector2(360, 700), v)
 	_check(d.posture == 20, "Shatter adds 20 posture (%s)" % d.posture)
+	# Plain swipe in an opening is a weapon hit, and casting still works after it
+	_open()
+	var before: float = d.enemy_hp
+	_swipe(Vector2(360, 700), Vector2(100, 0))
+	_check(d.enemy_hp == before - 3 and d.phase == d.Phase.OPENING, "swipe hits for 3, opening continues")
+	_tap(Vector2(360, 700))
+	for v in [Vector2(80, -80), Vector2(80, 80), Vector2(80, -80)]:
+		_swipe(Vector2(360, 700), v)
+	_check(d.enemy_hp == before - 11, "Bolt after a hit (hp %s)" % d.enemy_hp)
 	print("ALL PASS" if ok else "FAILURES")
 	quit(0 if ok else 1)
 

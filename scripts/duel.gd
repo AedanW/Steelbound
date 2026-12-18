@@ -3,7 +3,7 @@ extends Node2D
 ## break posture for free hits. All numbers come from res://data/*.json.
 
 signal strike_resolved(dir: int, parried: bool, perfect: bool)
-signal break_hit(dir: int)
+signal attack_hit(dir: int)
 signal spell_cast(spell_name: String)
 signal fizzled
 
@@ -242,12 +242,16 @@ func _on_swipe(dir: int) -> void:
 			if casting:
 				_cast_step(dir)
 			else:
-				# No weapons yet, so a swipe before tapping is ignored rather than
-				# wasting the opening (often a late parry swipe spilling over).
-				_hint("Tap first, then swipe the spell")
+				# Basic weapon hit until weapons with combos exist. The opening keeps
+				# going, so you can keep hitting or tap to switch to a spell.
+				_damage_enemy(t("opening_hit_damage"))
+				attack_hit.emit(dir)
+				_flash(Color(1, 1, 1), "-%d" % int(t("opening_hit_damage")))
+				if phase == Phase.OPENING:
+					_add_posture(t("opening_hit_posture"))
 		Phase.BREAK:
 			_damage_enemy(t("break_hit_damage"))
-			break_hit.emit(dir)
+			attack_hit.emit(dir)
 			_flash(Color(1, 0.6, 0.1), "-%d" % int(t("break_hit_damage")))
 
 
@@ -359,7 +363,7 @@ func _draw() -> void:
 	match phase:
 		Phase.OPENING:
 			var left := (phase_end_ms - clock_ms) / 1000.0
-			info = ("CASTING  %.1fs" % left) if casting else "OPENING  tap to cast  %.1fs" % left
+			info = ("CASTING  %.1fs" % left) if casting else "OPENING  swipe to hit, tap to cast  %.1fs" % left
 		Phase.BREAK:
 			info = "BREAK  swipe to hit  %.1fs" % ((phase_end_ms - clock_ms) / 1000.0)
 		Phase.WON:
