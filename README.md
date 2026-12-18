@@ -1,31 +1,18 @@
 # Steelbound
 
-Godot 4.3 prototype of a swipe-duel roguelike: parry enemy strike strings, cast spells in the openings, break posture for free hits.
+Godot 4.3 prototype of a swipe-duel roguelike, played in landscape. Parry the enemy's strike strings by swiping toward each wind-up, then hit back in the opening with flicks, combos or drawn spells, and break the enemy's posture for free hits.
 
 ## Playing
 
-Every push to `main` builds the web version and publishes it to GitHub Pages. Open the Pages link on your phone. Use Safari's "Add to Home Screen" for a full-screen version.
+Every push to `main` builds the web version and publishes it to https://aedanw.github.io/Steelbound/. Open it on a phone held sideways; Safari's "Add to Home Screen" gives full screen. The build number shows bottom left.
 
-Keyboard: Q W E / A D / Z X C for directions, S or Space to cast.
+- **Parry:** swipe toward where the strike starts.
+- **Opening:** flick to hit. Cross (↑→↓←) and X (↗↘↙↖) are four-flick combos.
+- **Spells:** draw one continuous stroke: Bolt ↗↘↗ (shock), Fireball ↖↓↗ (burn), Shatter →↙→ (posture break). Burn + shock explode.
+- **Guide** button (top right) toggles the strike guide.
 
-## Layout
+Keyboard: Q W E / A D / Z X C for directions, S or Space to cast, G for the guide.
 
-| Path | What's there |
-| --- | --- |
-| `data/tuning.json` | Every timing and damage number. Change these first. |
-| `data/spells.json` | Spell symbols and effects. |
-| `data/arena.json` | Camera, positions and placeholder animation timing. |
-| `scripts/duel.gd` | Combat logic, input and HUD. |
-| `scripts/arena.gd` | 3D arena, mannequins and poses. |
-| `scenes/main.tscn` | Main scene. |
-| `.github/workflows/web.yml` | Web build and publish. |
+## Working on it
 
-## Notes
-
-- Swipes that start within `edge_margin_px` of the left or right edge are ignored, so Safari's back gesture doesn't eat them. Keep this when adding UI.
-- The web export runs without threads, so it works on GitHub Pages and iPhone Safari with no special server headers.
-- Native builds (iOS via TestFlight, Android, desktop) use the same project with a different export preset; not set up yet.
-
-## Testing
-
-`godot --headless -s tests/sim_test.gd` runs two bots through a duel: one that never parries (should lose) and one that parries perfectly and casts Bolt (should win).
+See `CLAUDE.md` for the file layout, rules and test commands. Tuning lives in `data/*.json`; character models and their animation brief are in `models/`.
