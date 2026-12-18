@@ -51,6 +51,7 @@ var has_3d := false
 var enemy_screen_pos := Vector2.ZERO
 var show_guide := true
 var build_label := "dev build"
+var fizzle_read: Array = []  # what a fizzled stroke was read as, shown under "Fizzle"
 
 
 func _ready() -> void:
@@ -214,10 +215,15 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventScreenDrag and touch_active:
 		stroke.append(event.position)
 		if phase == Phase.OPENING and not _near_edge(touch_start):
-			# Live feedback: once a stroke turns a corner it reads as a spell.
-			var segs := _segments(stroke)
-			casting = segs.size() >= 2
-			cast_input = segs if casting else []
+			# Live feedback: once a stroke turns a corner it reads as a spell,
+			# and the closest-fitting spell lights up step by step.
+			var legs := _legs(stroke)
+			casting = legs.size() >= 2
+			cast_input = []
+			if casting:
+				var m := _match_spell(legs, true)
+				if not m.is_empty():
+					cast_input = (m["symbol"] as Array).slice(0, legs.size())
 	elif event is InputEventKey and event.pressed and not event.echo:
 		_on_key(event.keycode)
 
@@ -226,35 +232,85 @@ func _unhandled_input(event: InputEvent) -> void:
 ## enough corners is a spell; anything else is a single flick in its overall direction.
 func _on_stroke(v: Vector2) -> void:
 	if phase == Phase.OPENING:
-		var segs := _segments(stroke)
-		if segs.size() >= int(t("spell_min_segments")):
-			_cast_symbol(segs)
+		var legs := _legs(stroke)
+		if legs.size() >= int(t("spell_min_segments")):
+			var m := _match_spell(legs)
+			if m.is_empty():
+				_fizzle(_leg_names(legs))
+			else:
+				_apply_spell(m)
 			return
 	_on_swipe(_dir_index(v))
 
 
-## Breaks a drawn path into 8-direction segments, dropping short wobbles at corners.
-func _segments(points: PackedVector2Array) -> Array:
-	var runs: Array = []  # [dir, length]
+## Breaks a drawn path into legs at its corners. Returns one unit direction
+## per leg (screen space, y down). Legs keep their real angle so a steep
+## zigzag can still match Bolt.
+func _legs(points: PackedVector2Array) -> Array:
+	# Resample into equal steps so speed and event rate don't matter.
+	var steps: Array = []
 	if points.size() < 2:
 		return []
 	var anchor := points[0]
 	var step := t("stroke_step_px")
 	for p in points:
-		var dist := p.distance_to(anchor)
-		if dist >= step:
-			var d := _dir_index(p - anchor)
-			if runs.size() > 0 and runs[-1][0] == d:
-				runs[-1][1] += dist
-			else:
-				runs.append([d, dist])
+		if p.distance_to(anchor) >= step:
+			steps.append(p - anchor)
 			anchor = p
+	# Group steps into legs; a sharp change of heading starts a new leg.
+	var legs: Array = []  # [summed vector, length]
+	var corner := deg_to_rad(t("stroke_corner_deg"))
+	for v in steps:
+		if legs.is_empty() or absf(legs[-1][0].angle_to(v)) > corner:
+			legs.append([v, v.length()])
+		else:
+			legs[-1][0] += v
+			legs[-1][1] += v.length()
+	# Drop short wobbles (rounded corners), then merge neighbours that now line up.
+	var out: Array = []
+	for leg in legs:
+		if leg[1] < t("stroke_min_leg_px"):
+			continue
+		var dir: Vector2 = leg[0].normalized()
+		if not out.is_empty() and absf(out[-1].angle_to(dir)) <= corner:
+			out[-1] = (out[-1] + dir).normalized()
+		else:
+			out.append(dir)
+	return out
+
+
+func _dir_vec(name: String) -> Vector2:
+	return Vector2.RIGHT.rotated(DIR_NAMES.find(name) * PI / 4.0)
+
+
+## Best spell whose symbol fits the drawn legs within tolerance. With
+## prefix=true, legs only need to fit the start of the symbol (live feedback).
+func _match_spell(legs: Array, prefix := false) -> Dictionary:
+	var best: Dictionary = {}
+	var best_err := INF
+	var tol := deg_to_rad(t("spell_leg_tolerance_deg"))
+	for s in spells:
+		var sym: Array = s["symbol"]
+		if legs.size() > sym.size() or (not prefix and legs.size() != sym.size()):
+			continue
+		var err := 0.0
+		var fits := true
+		for i in legs.size():
+			var e := absf((legs[i] as Vector2).angle_to(_dir_vec(sym[i])))
+			if e > tol:
+				fits = false
+				break
+			err += e
+		if fits and err < best_err:
+			best_err = err
+			best = s
+	return best
+
+
+func _leg_names(legs: Array) -> Array:
 	var names: Array = []
-	for r in runs:
-		if r[1] >= t("stroke_min_segment_px"):
-			var n: String = DIR_NAMES[r[0]]
-			if names.is_empty() or names[-1] != n:
-				names.append(n)
+	for v in legs:
+		names.append(DIR_NAMES[_dir_index(v)])
 	return names
 
 
@@ -427,8 +483,10 @@ func _hint(text: String) -> void:
 	flash_color = Color(1, 1, 1, 0.8)
 
 
-func _fizzle() -> void:
+func _fizzle(read: Array = []) -> void:
 	_flash(Color(0.5, 0.5, 0.5), "Fizzle")
+	fizzle_read = read
+	message_until_ms = clock_ms + 1500
 	fizzled.emit()
 	casting = false
 	cast_input.clear()
@@ -505,6 +563,10 @@ func _draw() -> void:
 
 	if clock_ms < message_until_ms:
 		draw_string(font, Vector2(0, center.y + 140), message, HORIZONTAL_ALIGNMENT_CENTER, size.x, 40, flash_color)
+		if message == "Fizzle" and not fizzle_read.is_empty():
+			var x0 := size.x / 2.0 - (fizzle_read.size() - 1) * 25.0
+			for i in fizzle_read.size():
+				_draw_arrow(Vector2(x0 + i * 50, center.y + 180), DIR_NAMES.find(fizzle_read[i]), 15.0, Color(1, 1, 1, 0.7), 3.0)
 
 
 ## Combo and spell lists with arrows. Steps entered so far light up on every

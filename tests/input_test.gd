@@ -43,9 +43,18 @@ func _run() -> void:
 	d.posture = 0
 	_stroke(C, [RIGHT, DL, RIGHT])
 	_check(d.phase == d.Phase.BREAK, "Shatter stroke breaks posture")
+	# Sloppy hand-drawn versions still match: steep Bolt, wide Mend
+	_open()
+	hp = d.enemy_hp
+	_stroke(C, [Vector2(35, -90), Vector2(35, 90), Vector2(35, -90)])
+	_check(d.enemy_hp == hp - 8, "steep zigzag still casts Bolt")
+	_open()
+	d.player_hp = 50
+	_stroke(C, [Vector2(-70, -50), Vector2(10, 100), Vector2(70, -60)])
+	_check(d.player_hp == 62, "wide V still casts Mend")
 	# A 3-corner stroke that isn't a spell fizzles
 	_open()
-	_stroke(C, [UP, RIGHT, UP])
+	_stroke(C, [UP, DOWN, UP])
 	_check(d.phase == d.Phase.PAUSE and d.message == "Fizzle", "unknown shape fizzles")
 	# Single flicks are weapon hits; a slightly bent flick is still one hit
 	_open()
