@@ -1,6 +1,6 @@
 # Steelbound
 
-Swipe-duel roguelike prototype in Godot 4.3 (GDScript, Compatibility renderer, landscape 1280x720). Design notes live in the claude.ai project "Roguelike Bounty Game" (`claude/design-notes.md`).
+Swipe-duel roguelike prototype in Godot 4.3 (GDScript, Compatibility renderer, landscape 1280x720). The design doc is the live doc at https://claude.ai/artifact/Jarve9F8YP2znnB56q8jDf: read it for design questions and record design decisions there. The claude.ai project "Roguelike Bounty Game" holds `claude/steelbound-dev-setup.md` (build and dev details); its `claude/design-notes.md` is only a pointer to the live doc.
 
 ## How the owner works
 
