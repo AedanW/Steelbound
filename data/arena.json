@@ -1,0 +1,27 @@
+{
+  "_note": "3D layout and placeholder animation. Positions in metres; the enemy stands at the origin facing the player (+Z).",
+  "player_pos": [
+    -0.8,
+    0.0,
+    1.9
+  ],
+  "camera_pos": [
+    0.3,
+    2.0,
+    4.7
+  ],
+  "camera_look": [
+    0.05,
+    1.2,
+    0.0
+  ],
+  "camera_fov": 44,
+  "windup_reach": 0.55,
+  "windup_back": 0.12,
+  "swing_lead_ms": 50,
+  "swing_ms": 130,
+  "player_parry_pose_ms": 220,
+  "player_attack_pose_ms": 160,
+  "flinch_ms": 220,
+  "pose_smoothing": 22
+}

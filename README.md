@@ -14,7 +14,9 @@ Keyboard: Q W E / A D / Z X C for directions, S or Space to cast.
 | --- | --- |
 | `data/tuning.json` | Every timing and damage number. Change these first. |
 | `data/spells.json` | Spell symbols and effects. |
-| `scripts/duel.gd` | Combat logic and placeholder drawing. |
+| `data/arena.json` | Camera, positions and placeholder animation timing. |
+| `scripts/duel.gd` | Combat logic, input and HUD. |
+| `scripts/arena.gd` | 3D arena, mannequins and poses. |
 | `scenes/main.tscn` | Main scene. |
 | `.github/workflows/web.yml` | Web build and publish. |
 

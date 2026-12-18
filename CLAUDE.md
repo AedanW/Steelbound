@@ -15,9 +15,12 @@ Mostly from an iPhone, testing the web build in Safari and asking for changes by
 | --- | --- |
 | `data/tuning.json` | All timing, damage and posture numbers |
 | `data/spells.json` | Spell symbols (N NE E SE S SW W NW) and effects |
-| `scripts/duel.gd` | Combat state machine, input, placeholder drawing |
+| `data/arena.json` | Camera, fighter positions, placeholder animation timing |
+| `scripts/duel.gd` | Combat state machine, input, 2D HUD |
+| `scripts/arena.gd` | 3D arena: camera, primitive mannequins, poses driven by duel state |
 | `scenes/main.tscn` | Main scene |
 | `tests/sim_test.gd` | Headless bot test |
+| `tests/screenshots.gd` | Renders still frames of set poses for visual checks |
 
 ## Rules
 
@@ -25,6 +28,8 @@ Mostly from an iPhone, testing the web build in Safari and asking for changes by
 - **Keep swipes away from screen edges.** Swipes starting within `edge_margin_px` of the left or right edge are ignored so Safari's back gesture can't eat them. Preserve this in any new input or UI.
 - **Web export runs without threads** (`variant/thread_support=false`) so it works on GitHub Pages and iPhone Safari. Don't turn threads on.
 - **Keep `textures/vram_compression/import_etc2_astc=true`** in `project.godot`; the web export fails without it.
+- **Camera is decided:** third person over the shoulder, player offset to the left (For Honor style).
+- **`game_speed` in tuning.json is a testing slow-down** (0.5 = half speed). Set it back to 1.0 for intended feel.
 - **iPhone is the target device.** Native iOS later via TestFlight (needs a Mac build runner and an Apple developer account); not set up yet.
 
 ## Checking changes
@@ -32,6 +37,7 @@ Mostly from an iPhone, testing the web build in Safari and asking for changes by
 ```
 godot --headless --import
 godot --headless -s tests/sim_test.gd      # idle bot must lose, perfect bot must win
+xvfb-run -s "-screen 0 720x1280x24" godot --rendering-driver opengl3 --resolution 720x1280 -s tests/screenshots.gd -- /tmp/shots
 godot --headless --export-release "Web" build/web/index.html
 ```
 

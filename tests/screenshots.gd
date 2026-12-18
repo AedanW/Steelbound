@@ -1,0 +1,57 @@
+extends SceneTree
+## Renders still frames of fixed duel states for visual checks.
+## xvfb-run godot --rendering-driver opengl3 -s tests/screenshots.gd -- <out_dir>
+
+var main: Node
+var duel
+var shots: Array = []
+var frame := 0
+var out_dir := "/tmp/shots"
+
+
+func _init() -> void:
+	var args := OS.get_cmdline_user_args()
+	if args.size() > 0:
+		out_dir = args[0]
+	DirAccess.make_dir_recursive_absolute(out_dir)
+	main = load("res://scenes/main.tscn").instantiate()
+	root.add_child(main)
+	duel = main.get_node("HUD/Duel")
+	duel.set_process(false)
+	duel.set_process_unhandled_input(false)
+	# name, phase, strike dir, ms into wind-up (or -1), guide on
+	shots = [
+		["guard", 0, 0, -1, true],
+		["windup_N_guide", 1, 6, 420, true],
+		["windup_N", 1, 6, 420, false],
+		["windup_E", 1, 0, 420, false],
+		["windup_SW", 1, 3, 420, false],
+		["windup_NW", 1, 5, 420, false],
+		["swing_E", 1, 0, 540, false],
+		["opening_cast", 2, 0, -1, false],
+		["break", 3, 0, -1, false],
+	]
+
+
+func _process(_delta: float) -> bool:
+	var i := frame / 40
+	var f := frame % 40
+	frame += 1
+	if i >= shots.size():
+		return true
+	var s: Array = shots[i]
+	duel.phase = s[1]
+	duel.show_guide = s[4]
+	duel.casting = s[1] == 2
+	duel.phase_end_ms = duel.clock_ms + 1000
+	if s[3] >= 0:
+		duel.strike_dir = s[2]
+		# Hold the requested moment steady while the poses settle
+		duel.windup_start_ms = duel.clock_ms - s[3]
+		duel.impact_ms = duel.windup_start_ms + 500
+	duel.clock_ms += 16.0
+	duel.queue_redraw()
+	if f == 39:
+		var img := root.get_texture().get_image()
+		img.save_png("%s/%02d_%s.png" % [out_dir, i, s[0]])
+	return false

@@ -1,0 +1,263 @@
+extends Node3D
+## 3D arena: For Honor-style over-the-shoulder camera with the player offset left.
+## Fighters are placeholder mannequins built from primitives; poses are driven
+## by the duel's state each frame. Layout numbers live in res://data/arena.json.
+
+const DuelScript := preload("res://scripts/duel.gd")
+
+@onready var duel = $HUD/Duel
+
+var cfg: Dictionary = {}
+var camera: Camera3D
+var player: Dictionary
+var enemy: Dictionary
+
+# Player reaction state (clock_ms timestamps)
+var player_pose_until := -1.0
+var player_pose_dir := Vector3.ZERO
+var player_flinch_until := -1.0
+var enemy_flinch_until := -1.0
+
+
+func _ready() -> void:
+	cfg = duel._load_json("res://data/arena.json")
+	_build_world()
+	# Fighters face each other; front is local +Z.
+	var to_enemy := -_v3("player_pos")
+	enemy = _make_fighter(Color(0.72, 0.28, 0.32), Vector3.ZERO, atan2(-to_enemy.x, -to_enemy.z))
+	player = _make_fighter(Color(0.35, 0.55, 0.85), _v3("player_pos"), atan2(to_enemy.x, to_enemy.z))
+	duel.has_3d = true
+	duel.strike_resolved.connect(_on_strike_resolved)
+	duel.break_hit.connect(_on_break_hit)
+	duel.spell_cast.connect(_on_spell_cast)
+
+
+func c(key: String) -> float:
+	return float(cfg.get(key, 0))
+
+
+func _v3(key: String) -> Vector3:
+	var a: Array = cfg.get(key, [0, 0, 0])
+	return Vector3(a[0], a[1], a[2])
+
+
+# ---------------------------------------------------------------- building
+
+func _build_world() -> void:
+	var env := WorldEnvironment.new()
+	env.environment = Environment.new()
+	env.environment.background_mode = Environment.BG_COLOR
+	env.environment.background_color = Color(0.07, 0.07, 0.1)
+	env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.environment.ambient_light_color = Color(0.55, 0.55, 0.65)
+	env.environment.ambient_light_energy = 0.6
+	add_child(env)
+
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-50, 35, 0)
+	sun.light_energy = 1.1
+	sun.shadow_enabled = true
+	add_child(sun)
+
+	var floor_mesh := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(14, 14)
+	floor_mesh.mesh = plane
+	floor_mesh.material_override = _mat(Color(0.16, 0.15, 0.17))
+	add_child(floor_mesh)
+
+	# Duel ring so depth reads on a flat floor
+	var ring := MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = 2.9
+	torus.outer_radius = 3.0
+	ring.mesh = torus
+	ring.position = Vector3(0, 0.01, 1.3)
+	ring.scale = Vector3(1, 0.05, 1)
+	ring.material_override = _mat(Color(0.35, 0.3, 0.25))
+	add_child(ring)
+
+	camera = Camera3D.new()
+	camera.fov = c("camera_fov")
+	camera.keep_aspect = Camera3D.KEEP_WIDTH
+	add_child(camera)
+	camera.position = _v3("camera_pos")
+	camera.look_at(_v3("camera_look"))
+
+
+func _mat(col: Color, emission := 0.0) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = col
+	m.roughness = 0.8
+	if emission > 0.0:
+		m.emission_enabled = true
+		m.emission = col
+		m.emission_energy_multiplier = emission
+	return m
+
+
+func _part(parent: Node3D, mesh: Mesh, pos: Vector3, mat: Material) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.position = pos
+	mi.material_override = mat
+	parent.add_child(mi)
+	return mi
+
+
+func _box(size: Vector3) -> BoxMesh:
+	var b := BoxMesh.new()
+	b.size = size
+	return b
+
+
+func _make_fighter(col: Color, pos: Vector3, yaw: float) -> Dictionary:
+	var root := Node3D.new()
+	root.position = pos
+	root.rotation.y = yaw
+	add_child(root)
+
+	# Lean node tilts the upper body for flinches and staggers.
+	var lean := Node3D.new()
+	root.add_child(lean)
+
+	var body_mat := _mat(col)
+	var cap := CapsuleMesh.new()
+	cap.radius = 0.27
+	cap.height = 1.15
+	var body := _part(lean, cap, Vector3(0, 1.0, 0), body_mat)
+	var head_mesh := SphereMesh.new()
+	head_mesh.radius = 0.16
+	head_mesh.height = 0.32
+	_part(lean, head_mesh, Vector3(0, 1.78, 0), body_mat)
+	for x in [-0.13, 0.13]:
+		_part(root, _box(Vector3(0.14, 0.6, 0.14)), Vector3(x, 0.3, 0), body_mat)
+
+	# Off arm, resting
+	_part(lean, _box(Vector3(0.1, 0.5, 0.1)), Vector3(-0.33, 1.15, 0.05), body_mat)
+
+	# Sword arm: pivot at the right shoulder; local +Y points down the arm and blade.
+	var pivot := Node3D.new()
+	# Held two-handed in front of the chest, so the blade stays visible in every direction.
+	pivot.position = Vector3(0.0, 1.3, 0.3)
+	lean.add_child(pivot)
+	_part(pivot, _box(Vector3(0.05, 0.25, 0.05)), Vector3(0, 0.05, 0), _mat(Color(0.3, 0.25, 0.2)))
+	_part(pivot, _box(Vector3(0.24, 0.04, 0.06)), Vector3(0, 0.19, 0), _mat(Color(0.3, 0.25, 0.2)))
+	var blade_mat := _mat(Color(0.85, 0.87, 0.92), 0.15)
+	var blade := _part(pivot, _box(Vector3(0.08, 1.05, 0.02)), Vector3(0, 0.73, 0), blade_mat)
+
+	return {
+		"root": root, "lean": lean, "body": body, "pivot": pivot,
+		"blade": blade, "blade_mat": blade_mat, "body_mat": body_mat,
+		"base_col": col, "aim": Vector3(0, 0.5, 1).normalized(),
+	}
+
+
+# ---------------------------------------------------------------- posing
+
+## Screen direction index -> world-space vector in the plane facing the camera.
+func _dir_world(d: int) -> Vector3:
+	var v := Vector2.RIGHT.rotated(d * PI / 4.0)
+	return Vector3(v.x, -v.y, 0)
+
+
+## Normalized lerp between directions; robust and fine for placeholder poses.
+func _nlerp(a: Vector3, b: Vector3, w: float) -> Vector3:
+	var v := a.normalized().lerp(b.normalized(), w)
+	return v.normalized() if v.length() > 0.001 else b.normalized()
+
+
+func _aim(f: Dictionary, world_dir: Vector3, delta: float, rate: float) -> void:
+	var root: Node3D = f["root"]
+	var local := (root.global_basis.inverse() * world_dir).normalized()
+	var cur: Vector3 = f["aim"]
+	var k := 1.0 - exp(-rate * delta)
+	cur = _nlerp(cur, local, k)
+	f["aim"] = cur
+	var axis := Vector3.UP.cross(cur)
+	if axis.length() < 0.001:
+		axis = Vector3.RIGHT
+	(f["pivot"] as Node3D).quaternion = Quaternion(axis.normalized(), Vector3.UP.angle_to(cur))
+
+
+func _process(delta: float) -> void:
+	var now: float = duel.clock_ms
+	var rate := c("pose_smoothing")
+
+	# Enemy sword
+	var enemy_guard := Vector3(-0.15, 0.45, 1.0)
+	var target := enemy_guard
+	var enemy_rate := rate
+	var Ph = DuelScript.Phase
+	if duel.phase == Ph.STRING and now >= duel.windup_start_ms:
+		var d := _dir_world(duel.strike_dir)
+		var windup_pose := (d + Vector3(0, 0, -c("windup_back"))).normalized()
+		var swing_start: float = duel.impact_ms - c("swing_lead_ms")
+		if now < swing_start:
+			var span: float = maxf(swing_start - duel.windup_start_ms, 1.0)
+			var p := clampf((now - duel.windup_start_ms) / (span * c("windup_reach")), 0.0, 1.0)
+			target = _nlerp(enemy_guard, windup_pose, ease(p, 0.5))
+		else:
+			var s := clampf((now - swing_start) / c("swing_ms"), 0.0, 1.0)
+			var through := (-d + Vector3(0, 0, 1.3)).normalized()
+			target = _nlerp(windup_pose, through, s)
+			enemy_rate = 60.0
+	elif duel.phase == Ph.BREAK:
+		target = Vector3(0.6, -0.8, 0.3)
+	_aim(enemy, target, delta, enemy_rate)
+
+	# Enemy lean: stagger back on break, small recoil on hits
+	var enemy_lean := 0.0
+	if duel.phase == Ph.BREAK:
+		enemy_lean = -0.35
+	if now < enemy_flinch_until:
+		enemy_lean -= 0.2
+	var el: Node3D = enemy["lean"]
+	el.rotation.x = lerpf(el.rotation.x, enemy_lean, 1.0 - exp(-14.0 * delta))
+	var ecol: Color = Color(1, 0.6, 0.15) if duel.phase == Ph.BREAK else enemy["base_col"]
+	if now < enemy_flinch_until:
+		ecol = Color(1, 1, 1)
+	(enemy["body_mat"] as StandardMaterial3D).albedo_color = ecol
+
+	# Player sword: guard toward the enemy, snap to a block or attack when reacting
+	var player_target := Vector3(0.2, -0.45, -1.0)
+	if now < player_pose_until:
+		player_target = player_pose_dir
+	elif duel.phase == Ph.OPENING and duel.casting:
+		player_target = Vector3(0, 1, -0.3)
+	_aim(player, player_target, delta, 45.0)
+
+	var pl: Node3D = player["lean"]
+	var player_lean := -0.3 if now < player_flinch_until else 0.0
+	pl.rotation.x = lerpf(pl.rotation.x, player_lean, 1.0 - exp(-18.0 * delta))
+	var pcol: Color = Color(1, 0.3, 0.3) if now < player_flinch_until else player["base_col"]
+	(player["body_mat"] as StandardMaterial3D).albedo_color = pcol
+	var glow := 2.5 if (duel.phase == Ph.OPENING and duel.casting) else 0.15
+	(player["blade_mat"] as StandardMaterial3D).emission_energy_multiplier = glow
+
+	# Hand the enemy's on-screen position to the HUD for the guide line
+	duel.enemy_screen_pos = camera.unproject_position(Vector3(0, 1.35, 0))
+
+
+# ---------------------------------------------------------------- reactions
+
+func _on_strike_resolved(dir: int, parried: bool, _perfect: bool) -> void:
+	var now: float = duel.clock_ms
+	if parried:
+		# Block on the side the strike came from
+		player_pose_dir = (_dir_world(dir) * 0.9 + Vector3(0, 0.2, -0.7)).normalized()
+		player_pose_until = now + c("player_parry_pose_ms")
+	else:
+		player_flinch_until = now + c("flinch_ms")
+
+
+func _on_break_hit(dir: int) -> void:
+	var now: float = duel.clock_ms
+	player_pose_dir = (_dir_world(dir) + Vector3(0, 0, -1.2)).normalized()
+	player_pose_until = now + c("player_attack_pose_ms")
+	enemy_flinch_until = now + 120
+
+
+func _on_spell_cast(spell_name: String) -> void:
+	if spell_name != "Mend":
+		enemy_flinch_until = duel.clock_ms + 150

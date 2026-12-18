@@ -24,5 +24,8 @@
   "enemy_max_health": 100,
   "enemy_directions": 8,
   "min_swipe_px": 40,
-  "edge_margin_px": 32
+  "edge_margin_px": 32,
+  "show_guide": true,
+  "guide_toggle_px": 150,
+  "game_speed": 0.5
 }
