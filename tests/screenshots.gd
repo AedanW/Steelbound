@@ -28,6 +28,7 @@ func _init() -> void:
 		["windup_SW", 1, 3, 420, false],
 		["windup_NW", 1, 5, 420, false],
 		["swing_E", 1, 0, 540, false],
+		["opening", 2, 0, -1, false],
 		["opening_cast", 2, 0, -1, false],
 		["break", 3, 0, -1, false],
 	]
@@ -42,7 +43,8 @@ func _process(_delta: float) -> bool:
 	var s: Array = shots[i]
 	duel.phase = s[1]
 	duel.show_guide = s[4]
-	duel.casting = s[1] == 2
+	duel.casting = s[0] == "opening_cast"
+	duel.cast_input = ["NE", "SE"] if duel.casting else []
 	duel.phase_end_ms = duel.clock_ms + 1000
 	if s[3] >= 0:
 		duel.strike_dir = s[2]

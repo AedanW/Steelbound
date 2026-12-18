@@ -242,7 +242,9 @@ func _on_swipe(dir: int) -> void:
 			if casting:
 				_cast_step(dir)
 			else:
-				_fizzle()
+				# No weapons yet, so a swipe before tapping is ignored rather than
+				# wasting the opening (often a late parry swipe spilling over).
+				_hint("Tap first, then swipe the spell")
 		Phase.BREAK:
 			_damage_enemy(t("break_hit_damage"))
 			break_hit.emit(dir)
@@ -291,6 +293,12 @@ func _apply_spell(s: Dictionary) -> void:
 	cast_input.clear()
 	if phase == Phase.OPENING:
 		_enter_pause()
+
+
+func _hint(text: String) -> void:
+	message = text
+	message_until_ms = clock_ms + 900
+	flash_color = Color(1, 1, 1, 0.8)
 
 
 func _fizzle() -> void:
@@ -351,7 +359,7 @@ func _draw() -> void:
 	match phase:
 		Phase.OPENING:
 			var left := (phase_end_ms - clock_ms) / 1000.0
-			info = ("Casting: " + " ".join(cast_input)) if casting else "OPENING  tap to cast  %.1fs" % left
+			info = ("CASTING  %.1fs" % left) if casting else "OPENING  tap to cast  %.1fs" % left
 		Phase.BREAK:
 			info = "BREAK  swipe to hit  %.1fs" % ((phase_end_ms - clock_ms) / 1000.0)
 		Phase.WON:
@@ -359,16 +367,40 @@ func _draw() -> void:
 		Phase.LOST:
 			info = "Defeated. Tap to restart"
 	if info != "":
-		draw_string(font, Vector2(0, size.y * 0.8), info, HORIZONTAL_ALIGNMENT_CENTER, size.x, 30)
+		draw_string(font, Vector2(0, size.y * 0.74), info, HORIZONTAL_ALIGNMENT_CENTER, size.x, 30)
 
 	if phase == Phase.OPENING:
-		var y := size.y * 0.84
-		for s in spells:
-			draw_string(font, Vector2(0, y), "%s  %s" % [s["name"], " ".join(s["symbol"])], HORIZONTAL_ALIGNMENT_CENTER, size.x, 22, Color(1, 1, 1, 0.6))
-			y += 30
+		_draw_spell_list(size, font)
 
 	if clock_ms < message_until_ms:
 		draw_string(font, Vector2(0, center.y + 140), message, HORIZONTAL_ALIGNMENT_CENTER, size.x, 40, flash_color)
+
+
+## Spell list with arrows. While casting, the steps entered so far light up on
+## every spell that still matches; spells that can no longer match fade out.
+func _draw_spell_list(size: Vector2, font: Font) -> void:
+	var n := cast_input.size()
+	var y := size.y * 0.785
+	var name_x := size.x * 0.22
+	var arrows_x := size.x * 0.52
+	for s in spells:
+		var sym: Array = s["symbol"]
+		var matching: bool = sym.slice(0, n) == cast_input
+		var row_alpha := 1.0 if (matching or not casting) else 0.25
+		draw_string(font, Vector2(name_x, y + 8), s["name"], HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color(1, 1, 1, 0.85 * row_alpha))
+		for i in sym.size():
+			var done := casting and matching and i < n
+			var col := Color(0.45, 0.85, 1.0) if done else Color(1, 1, 1, 0.7 * row_alpha)
+			_draw_arrow(Vector2(arrows_x + i * 56, y), DIR_NAMES.find(sym[i]), 18.0, col, 4.0 if done else 3.0)
+		y += 50
+
+
+func _draw_arrow(c: Vector2, dir: int, r: float, col: Color, width: float) -> void:
+	var v := Vector2.RIGHT.rotated(dir * PI / 4.0)
+	var tip := c + v * r
+	draw_line(c - v * r, tip, col, width, true)
+	draw_line(tip, tip - v.rotated(0.6) * r * 0.7, col, width, true)
+	draw_line(tip, tip - v.rotated(-0.6) * r * 0.7, col, width, true)
 
 
 func _bar(pos: Vector2, w: float, frac: float, col: Color, label: String, font: Font) -> void:

@@ -1,0 +1,77 @@
+extends SceneTree
+## Drives casting through the real touch-input path: godot --headless -s tests/input_test.gd
+
+var d
+var ok := true
+
+
+func _init() -> void:
+	d = load("res://scripts/duel.gd").new()
+	root.add_child(d)
+	d.set_process(false)
+
+
+var ran := false
+
+
+func _process(_delta: float) -> bool:
+	if ran:
+		return true
+	ran = true
+	_run()
+	return false
+
+
+func _run() -> void:
+	# Bolt: NE SE NE, starting mid-screen
+	_open()
+	_tap(Vector2(360, 700))
+	_check(d.casting, "tap starts casting")
+	var hp_before: float = d.enemy_hp
+	for v in [Vector2(80, -80), Vector2(80, 80), Vector2(80, -80)]:
+		_swipe(Vector2(360, 700), v)
+	_check(d.enemy_hp == hp_before - 8, "Bolt deals 8 (hp %s -> %s)" % [hp_before, d.enemy_hp])
+	# Mend: NW S NE
+	_open()
+	d.player_hp = 50
+	_tap(Vector2(360, 700))
+	for v in [Vector2(-80, -80), Vector2(0, 100), Vector2(80, -80)]:
+		_swipe(Vector2(360, 700), v)
+	_check(d.player_hp == 62, "Mend heals 12 (hp %s)" % d.player_hp)
+	# Shatter: E SW E
+	_open()
+	_tap(Vector2(360, 700))
+	for v in [Vector2(100, 0), Vector2(-80, 80), Vector2(100, 0)]:
+		_swipe(Vector2(360, 700), v)
+	_check(d.posture == 20, "Shatter adds 20 posture (%s)" % d.posture)
+	print("ALL PASS" if ok else "FAILURES")
+	quit(0 if ok else 1)
+
+
+func _open() -> void:
+	d.phase = d.Phase.OPENING
+	d.phase_end_ms = d.clock_ms + 5000
+	d.casting = false
+	d.cast_input.clear()
+
+
+func _touch(p: Vector2, pressed: bool) -> void:
+	var e := InputEventScreenTouch.new()
+	e.position = p
+	e.pressed = pressed
+	d._unhandled_input(e)
+
+
+func _tap(p: Vector2) -> void:
+	_touch(p, true)
+	_touch(p, false)
+
+
+func _swipe(start: Vector2, v: Vector2) -> void:
+	_touch(start, true)
+	_touch(start + v, false)
+
+
+func _check(cond: bool, label: String) -> void:
+	print(("ok   " if cond else "FAIL ") + label)
+	ok = ok and cond
