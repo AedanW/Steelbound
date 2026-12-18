@@ -29,5 +29,8 @@
   "guide_toggle_px": 150,
   "game_speed": 0.5,
   "opening_hit_damage": 3,
-  "opening_hit_posture": 2
+  "opening_hit_posture": 2,
+  "hit_recovery_ms": 650,
+  "after_opening_pause_ms": 900,
+  "early_ignore_ms": 250
 }

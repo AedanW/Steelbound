@@ -84,9 +84,11 @@ func _reset() -> void:
 
 # ---------------------------------------------------------------- phases
 
-func _enter_pause() -> void:
+func _enter_pause(length_ms: float = -1.0) -> void:
 	phase = Phase.PAUSE
-	phase_end_ms = clock_ms + t("pause_before_string_ms")
+	casting = false
+	cast_input.clear()
+	phase_end_ms = clock_ms + (length_ms if length_ms >= 0.0 else t("pause_before_string_ms"))
 
 
 func _start_string() -> void:
@@ -124,7 +126,10 @@ func _resolve_strike(parried: bool, perfect: bool) -> void:
 	if phase == Phase.BREAK:
 		return
 	if strikes_left > 0:
-		_next_strike(clock_ms + t("gap_between_strikes_ms"))
+		# After a hit the enemy resets before the next strike, so a missed parry
+		# reads as a beat rather than rolling straight into the next swing.
+		var gap := t("gap_between_strikes_ms") if parried else t("hit_recovery_ms")
+		_next_strike(clock_ms + gap)
 	else:
 		_enter_opening()
 
@@ -169,7 +174,9 @@ func _process(delta: float) -> void:
 				_resolve_strike(false, false)
 		Phase.OPENING, Phase.BREAK:
 			if clock_ms >= phase_end_ms:
-				_enter_pause()
+				if phase == Phase.OPENING and casting:
+					_flash(Color(0.6, 0.6, 0.7), "Too slow")
+				_enter_pause(t("after_opening_pause_ms"))
 	queue_redraw()
 
 
@@ -261,6 +268,10 @@ func _on_swipe(dir: int) -> void:
 
 func _try_parry(dir: int) -> void:
 	var dt := clock_ms - impact_ms
+	if dt < -(t("parry_early_ms") + t("early_ignore_ms")):
+		# Well before the strike (or between strikes): ignore, so leftover
+		# swipes from a cast or a combo don't count as failed parries.
+		return
 	if dt < -t("parry_early_ms"):
 		# Too early: the strike lands. Delayed strikes bait this.
 		_resolve_strike(false, false)
@@ -300,7 +311,7 @@ func _apply_spell(s: Dictionary) -> void:
 	casting = false
 	cast_input.clear()
 	if phase == Phase.OPENING:
-		_enter_pause()
+		_enter_pause(t("after_opening_pause_ms"))
 
 
 func _hint(text: String) -> void:

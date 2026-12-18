@@ -53,6 +53,19 @@ func _run() -> void:
 	for v in [Vector2(80, -80), Vector2(80, 80), Vector2(80, -80)]:
 		_swipe(Vector2(360, 700), v)
 	_check(d.enemy_hp == before - 11, "Bolt after a hit (hp %s)" % d.enemy_hp)
+	# Leftover swipe well before a strike is ignored, not a failed parry
+	d.phase = d.Phase.STRING
+	d.strikes_left = 2
+	d.windup_start_ms = d.clock_ms
+	d.impact_ms = d.clock_ms + 1000
+	d.player_hp = 100
+	_swipe(Vector2(360, 700), Vector2(100, 0))
+	_check(d.player_hp == 100, "early swipe ignored (hp %s)" % d.player_hp)
+	# A failed parry gives the enemy a reset beat before the next strike
+	d.clock_ms = d.impact_ms - 100
+	_swipe(Vector2(360, 700), Vector2.RIGHT.rotated((d.strike_dir + 4) * PI / 4.0) * 100)
+	var beat: float = d.windup_start_ms - d.clock_ms
+	_check(d.player_hp == 90 and beat >= 600, "wrong parry hurts, then %d ms reset" % beat)
 	print("ALL PASS" if ok else "FAILURES")
 	quit(0 if ok else 1)
 
