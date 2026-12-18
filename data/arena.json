@@ -25,5 +25,11 @@
   "flinch_ms": 220,
   "pose_smoothing": 22,
   "model_windup_reach": 1.0,
-  "player_swing_ms": 110
+  "player_swing_ms": 110,
+  "enemy_pos": [
+    0.8,
+    0.0,
+    0.0
+  ],
+  "enemy_turn_deg": 15
 }

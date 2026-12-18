@@ -29,8 +29,9 @@ func _ready() -> void:
 	cfg = duel._load_json("res://data/arena.json")
 	_build_world()
 	# Fighters face each other; front is local +Z.
-	var to_enemy := -_v3("player_pos")
-	enemy = _make_fighter(Color(0.72, 0.28, 0.32), Vector3.ZERO, atan2(-to_enemy.x, -to_enemy.z))
+	var to_enemy := _v3("enemy_pos") - _v3("player_pos")
+	# enemy_turn_deg turns the enemy's front a little toward the camera.
+	enemy = _make_fighter(Color(0.72, 0.28, 0.32), _v3("enemy_pos"), atan2(-to_enemy.x, -to_enemy.z) + deg_to_rad(c("enemy_turn_deg")))
 	player = _make_fighter(Color(0.35, 0.55, 0.85), _v3("player_pos"), atan2(to_enemy.x, to_enemy.z))
 	models_cfg = duel._load_json("res://data/models.json")
 	for side in ["enemy", "player"]:
@@ -250,7 +251,7 @@ func _process(delta: float) -> void:
 		_drive_player_model(now)
 
 	# Hand the enemy's on-screen position to the HUD for the guide line
-	duel.enemy_screen_pos = camera.unproject_position(Vector3(0, 1.35, 0))
+	duel.enemy_screen_pos = camera.unproject_position(_v3("enemy_pos") + Vector3(0, 1.35, 0))
 
 
 # ---------------------------------------------------------------- reactions
