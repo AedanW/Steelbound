@@ -23,9 +23,7 @@ func _run(label: String, skilled: bool) -> bool:
 				d._on_swipe(d.strike_dir)
 				parries += 1
 			elif d.phase == d.Phase.OPENING:
-				d._on_tap()
-				for dir in [7, 1, 7]:  # Bolt NE SE NE
-					d._on_swipe(dir)
+				d._cast_symbol(["NE", "SE", "NE"])  # Bolt
 			elif d.phase == d.Phase.BREAK:
 				d._on_swipe(0)
 		if d.phase == d.Phase.BREAK and last_phase != d.Phase.BREAK:

@@ -21,7 +21,7 @@ Mostly from an iPhone, testing the web build in Safari and asking for changes by
 | `scripts/arena.gd` | 3D arena: camera, primitive mannequins, poses driven by duel state |
 | `scenes/main.tscn` | Main scene |
 | `tests/sim_test.gd` | Headless bot test |
-| `tests/input_test.gd` | Casts each spell through simulated taps and swipes |
+| `tests/input_test.gd` | Drives spells (drawn strokes), flicks and combos through simulated touch |
 | `tests/screenshots.gd` | Renders still frames of set poses for visual checks |
 
 ## Rules
@@ -39,7 +39,7 @@ Mostly from an iPhone, testing the web build in Safari and asking for changes by
 ```
 godot --headless --import
 godot --headless -s tests/sim_test.gd      # idle bot must lose, perfect bot must win
-godot --headless -s tests/input_test.gd    # casts each spell through the touch input path
+godot --headless -s tests/input_test.gd    # spells, flicks and combos through simulated touch
 xvfb-run -s "-screen 0 720x1280x24" godot --rendering-driver opengl3 --resolution 720x1280 -s tests/screenshots.gd -- /tmp/shots
 godot --headless --export-release "Web" build/web/index.html
 ```

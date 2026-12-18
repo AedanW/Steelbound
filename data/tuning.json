@@ -32,5 +32,8 @@
   "opening_hit_posture": 2,
   "hit_recovery_ms": 650,
   "after_opening_pause_ms": 900,
-  "early_ignore_ms": 250
+  "early_ignore_ms": 250,
+  "stroke_step_px": 18,
+  "stroke_min_segment_px": 50,
+  "spell_min_segments": 3
 }

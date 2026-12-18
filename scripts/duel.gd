@@ -38,6 +38,7 @@ var combo_input: Array = []
 # Touch tracking
 var touch_start := Vector2.ZERO
 var touch_active := false
+var stroke := PackedVector2Array()
 
 # Feedback
 var message := ""
@@ -191,18 +192,85 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.pressed:
 			touch_start = event.position
 			touch_active = true
+			stroke = PackedVector2Array([event.position])
 		elif touch_active:
 			touch_active = false
+			stroke.append(event.position)
 			var v: Vector2 = event.position - touch_start
-			if v.length() < t("min_swipe_px"):
+			if v.length() < t("min_swipe_px") and _stroke_length() < t("min_swipe_px"):
 				if _in_guide_toggle(event.position):
 					show_guide = not show_guide
-				else:
-					_on_tap()
+				elif phase == Phase.WON or phase == Phase.LOST:
+					_reset()
 			elif not _near_edge(touch_start):
-				_on_swipe(_dir_index(v))
+				if phase == Phase.OPENING:
+					casting = false
+					cast_input.clear()
+				_on_stroke(v)
+			stroke.clear()
+			if phase == Phase.OPENING:
+				casting = false
+				cast_input.clear()
+	elif event is InputEventScreenDrag and touch_active:
+		stroke.append(event.position)
+		if phase == Phase.OPENING and not _near_edge(touch_start):
+			# Live feedback: once a stroke turns a corner it reads as a spell.
+			var segs := _segments(stroke)
+			casting = segs.size() >= 2
+			cast_input = segs if casting else []
 	elif event is InputEventKey and event.pressed and not event.echo:
 		_on_key(event.keycode)
+
+
+## A finished touch stroke. In an opening, one continuous stroke that turns
+## enough corners is a spell; anything else is a single flick in its overall direction.
+func _on_stroke(v: Vector2) -> void:
+	if phase == Phase.OPENING:
+		var segs := _segments(stroke)
+		if segs.size() >= int(t("spell_min_segments")):
+			_cast_symbol(segs)
+			return
+	_on_swipe(_dir_index(v))
+
+
+## Breaks a drawn path into 8-direction segments, dropping short wobbles at corners.
+func _segments(points: PackedVector2Array) -> Array:
+	var runs: Array = []  # [dir, length]
+	if points.size() < 2:
+		return []
+	var anchor := points[0]
+	var step := t("stroke_step_px")
+	for p in points:
+		var dist := p.distance_to(anchor)
+		if dist >= step:
+			var d := _dir_index(p - anchor)
+			if runs.size() > 0 and runs[-1][0] == d:
+				runs[-1][1] += dist
+			else:
+				runs.append([d, dist])
+			anchor = p
+	var names: Array = []
+	for r in runs:
+		if r[1] >= t("stroke_min_segment_px"):
+			var n: String = DIR_NAMES[r[0]]
+			if names.is_empty() or names[-1] != n:
+				names.append(n)
+	return names
+
+
+func _stroke_length() -> float:
+	var total := 0.0
+	for i in range(1, stroke.size()):
+		total += stroke[i].distance_to(stroke[i - 1])
+	return total
+
+
+func _cast_symbol(symbol: Array) -> void:
+	for s in spells:
+		if s["symbol"] == symbol:
+			_apply_spell(s)
+			return
+	_fizzle()
 
 
 func _guide_toggle_rect() -> Rect2:
@@ -419,7 +487,7 @@ func _draw() -> void:
 	match phase:
 		Phase.OPENING:
 			var left := (phase_end_ms - clock_ms) / 1000.0
-			info = ("CASTING  %.1fs" % left) if casting else "OPENING  swipe to hit, tap to cast  %.1fs" % left
+			info = ("DRAWING  %.1fs" % left) if casting else "OPENING  flick to hit, draw a spell  %.1fs" % left
 		Phase.BREAK:
 			info = "BREAK  swipe to hit  %.1fs" % ((phase_end_ms - clock_ms) / 1000.0)
 		Phase.WON:
@@ -431,6 +499,9 @@ func _draw() -> void:
 
 	if phase == Phase.OPENING:
 		_draw_spell_list(size, font)
+		if touch_active and stroke.size() >= 2 and casting:
+			draw_polyline(stroke, Color(0.45, 0.85, 1.0, 0.35), 16.0, true)
+			draw_polyline(stroke, Color(0.75, 0.95, 1.0, 0.95), 5.0, true)
 
 	if clock_ms < message_until_ms:
 		draw_string(font, Vector2(0, center.y + 140), message, HORIZONTAL_ALIGNMENT_CENTER, size.x, 40, flash_color)
