@@ -1,0 +1,61 @@
+{
+  "_note": "Map traversal, first slice. Places sit in a 0-1 box (x right, y down). Each road's owner decides its encounter chain. Enemy ids come from enemies.json; each entry is [id, weight].",
+  "home": "hall",
+  "chain_min": 3,
+  "chain_max": 5,
+  "rest_heal_frac": 0.3,
+  "cleared_crossings": 3,
+  "owners": {
+    "guild":  { "name": "Guild",           "threat": "home ground", "color": [0.45, 0.75, 1.0],  "encounters": { "quiet": 3, "rest": 1 } },
+    "town":   { "name": "Free towns",      "threat": "friendly",    "color": [0.5, 0.85, 0.55],  "encounters": { "quiet": 2, "rest": 2, "duel": 1 }, "enemies": [["bandit", 1]] },
+    "bandit": { "name": "Ashgrin clan",    "threat": "bandit heavy","color": [0.95, 0.45, 0.3],  "encounters": { "duel": 3, "quiet": 1, "rest": 0.5 }, "enemies": [["bandit", 1]] },
+    "orc":    { "name": "Bloodtusk tribe", "threat": "orc country", "color": [0.75, 0.85, 0.3],  "encounters": { "duel": 3, "quiet": 1 }, "enemies": [["orc", 3], ["veteran", 1]] },
+    "wilds":  { "name": "The wilds",       "threat": "wild",        "color": [0.7, 0.6, 0.45],   "encounters": { "duel": 2, "quiet": 2, "rest": 1 }, "enemies": [["orc", 1], ["bandit", 1]] },
+    "cleared":{ "name": "Cleared",         "threat": "cleared",     "color": [0.85, 0.85, 0.85], "encounters": { "quiet": 3, "rest": 1 } }
+  },
+  "places": [
+    { "id": "hall",       "name": "Guild hall",      "owner": "guild",  "pos": [0.08, 0.55] },
+    { "id": "watch",      "name": "Ridge watch",     "owner": "guild",  "pos": [0.12, 0.15] },
+    { "id": "millbrook",  "name": "Millbrook",       "owner": "town",   "pos": [0.28, 0.32] },
+    { "id": "ford",       "name": "Stone Ford",      "owner": "town",   "pos": [0.27, 0.82] },
+    { "id": "greywater",  "name": "Greywater",       "owner": "town",   "pos": [0.47, 0.55] },
+    { "id": "mill",       "name": "Greywater mill",  "owner": "bandit", "pos": [0.48, 0.12] },
+    { "id": "hollow",     "name": "Hollow Oak",      "owner": "wilds",  "pos": [0.50, 0.92] },
+    { "id": "ashgrin",    "name": "Ashgrin camp",    "owner": "bandit", "pos": [0.70, 0.22] },
+    { "id": "gallows",    "name": "Gallows Cross",   "owner": "wilds",  "pos": [0.68, 0.66] },
+    { "id": "kraal",      "name": "Bloodtusk kraal", "owner": "orc",    "pos": [0.92, 0.48] },
+    { "id": "barrow",     "name": "Old barrow",      "owner": "orc",    "pos": [0.86, 0.90] },
+    { "id": "saltmere",   "name": "Saltmere port",   "owner": "town",   "pos": [0.93, 0.08] }
+  ],
+  "roads": [
+    { "a": "hall",      "b": "watch",     "name": "Ridge path",     "owner": "guild" },
+    { "a": "hall",      "b": "millbrook", "name": "North lane",     "owner": "guild" },
+    { "a": "hall",      "b": "ford",      "name": "South lane",     "owner": "guild" },
+    { "a": "watch",     "b": "millbrook", "name": "Ridge road",     "owner": "town" },
+    { "a": "millbrook", "b": "greywater", "name": "Greywater road", "owner": "bandit" },
+    { "a": "millbrook", "b": "mill",      "name": "Millrace track", "owner": "bandit" },
+    { "a": "ford",      "b": "greywater", "name": "Ford road",      "owner": "town" },
+    { "a": "ford",      "b": "hollow",    "name": "Hollow path",    "owner": "wilds" },
+    { "a": "greywater", "b": "mill",      "name": "Mill road",      "owner": "bandit" },
+    { "a": "greywater", "b": "gallows",   "name": "Gallows road",   "owner": "wilds" },
+    { "a": "mill",      "b": "ashgrin",   "name": "Ashgrin trail",  "owner": "bandit" },
+    { "a": "hollow",    "b": "gallows",   "name": "Bog path",       "owner": "wilds" },
+    { "a": "ashgrin",   "b": "saltmere",  "name": "Coast road",     "owner": "bandit" },
+    { "a": "gallows",   "b": "kraal",     "name": "Tusk road",      "owner": "orc" },
+    { "a": "gallows",   "b": "barrow",    "name": "Barrow way",     "owner": "orc" },
+    { "a": "kraal",     "b": "saltmere",  "name": "Kraal track",    "owner": "orc" },
+    { "a": "kraal",     "b": "barrow",    "name": "Bone path",      "owner": "orc" }
+  ],
+  "quiet_lines": [
+    "A quiet stretch. Crows, mud, nothing else.",
+    "Fresh tracks cross the road, heading away.",
+    "A burnt cart by the verge. Whoever did it is long gone.",
+    "Rain sets in. You keep walking.",
+    "A shepherd waves from the hill and doesn't come closer."
+  ],
+  "rest_lines": [
+    "A dry barn for the night. You bind your cuts.",
+    "A roadside shrine with clean water.",
+    "A friendly farmer shares bread and a fire."
+  ]
+}

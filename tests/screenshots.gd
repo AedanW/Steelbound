@@ -4,6 +4,7 @@ extends SceneTree
 
 var main: Node
 var duel
+var map
 var shots: Array = []
 var frame := 0
 var out_dir := "/tmp/shots"
@@ -23,6 +24,7 @@ func _init() -> void:
 		}
 	root.add_child(main)
 	duel = main.get_node("HUD/Duel")
+	map = main.get_node("MapLayer/Map")
 	duel.set_process(false)
 	duel.set_process_unhandled_input(false)
 	# name, phase, strike dir, ms into wind-up (or -1), guide on
@@ -47,6 +49,10 @@ func _init() -> void:
 		["veteran_opening_block", 2, 0, -1, false],
 		["veteran_break", 3, 0, -1, false],
 		["menu", 7, 0, -1, false],
+		["map_overview", 7, 0, -1, false],
+		["map_preview", 7, 0, -1, false],
+		["map_chain", 7, 0, -1, false],
+		["map_dead", 7, 0, -1, false],
 	]
 
 
@@ -59,6 +65,7 @@ func _process(_delta: float) -> bool:
 	var s: Array = shots[i]
 	duel.set_process(false)  # the scene re-enables it on ready; keep the clock ours
 	if f == 0:
+		_set_map(s[0])
 		var want_axe: bool = s[0].begins_with("axe")
 		if (duel.weapon()["id"] == "axe") != want_axe:
 			duel.swap_ready_ms = 0.0
@@ -93,3 +100,33 @@ func _process(_delta: float) -> bool:
 		var img := root.get_texture().get_image()
 		img.save_png("%s/%02d_%s.png" % [out_dir, i, s[0]])
 	return false
+
+
+## Map shots: a fixed state on the map overlay; every other shot hides it.
+func _set_map(shot: String) -> void:
+	map.visible = shot.begins_with("map")
+	if not map.visible:
+		return
+	seed(7)
+	map.mode = map.Mode.MAP
+	map.at = "greywater"
+	map.hp = 64.0
+	map.cleared = {"millbrook|greywater": 2}
+	map.banner = "Arrived at Greywater."
+	map.sel_road = {}
+	map.chain = []
+	if shot == "map_overview":
+		return
+	map.select("mill")
+	map.chain = [
+		{"type": "duel", "enemy": "bandit", "text": "", "done": true},
+		{"type": "rest", "enemy": "", "text": "A dry barn for the night. You bind your cuts.", "done": true},
+		{"type": "duel", "enemy": "bandit", "text": "", "done": false},
+		{"type": "quiet", "enemy": "", "text": "Rain sets in.", "done": false},
+	]
+	if shot == "map_chain":
+		map.mode = map.Mode.CHAIN
+		map.step = 2
+	elif shot == "map_dead":
+		map.mode = map.Mode.DEAD
+		map.banner = "You fell on the Mill road."

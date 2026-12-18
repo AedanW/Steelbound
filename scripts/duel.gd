@@ -10,6 +10,9 @@ signal enemy_chosen(enemy: Dictionary)
 signal spell_cast(spell_name: String)
 signal fizzled
 signal exploded
+## Run mode: a duel launched from the map ended (tap after WON or LOST).
+signal duel_finished(won: bool, player_hp: float)
+signal map_requested
 
 ## SETTLE: a strike was parried early; its swing still plays out to impact
 ## before the opening starts.
@@ -22,6 +25,7 @@ var tuning: Dictionary = {}
 var spells: Array = []
 var enemies: Array = []
 var enemy_def: Dictionary = {}  # the chosen enemy; its "tuning" overrides tuning.json
+var run_mode := false  # this duel was started from the map; ending it returns there
 
 # Weapons: two slots (data/weapons.json "loadout"); combos are the current one's.
 var weapons: Array = []
@@ -170,6 +174,28 @@ func _reset() -> void:
 func show_menu() -> void:
 	phase = Phase.MENU
 	casting = false
+
+
+## A duel on a map road: that enemy, starting at the health the run carries.
+func start_run_duel(enemy_id: String, hp: float) -> void:
+	for i in enemies.size():
+		if enemies[i]["id"] == enemy_id:
+			choose_enemy(i)
+			break
+	player_hp = clampf(hp, 1.0, t("player_max_health"))
+	run_mode = true
+
+
+## Tap after a win or loss: back to the map in run mode, else the menu.
+func _after_result() -> void:
+	if run_mode:
+		run_mode = false
+		var won := phase == Phase.WON
+		var left := player_hp
+		show_menu()
+		duel_finished.emit(won, left)
+	else:
+		show_menu()
 
 
 func choose_enemy(i: int) -> void:
@@ -515,6 +541,8 @@ func _on_key(code: int) -> void:
 	if phase == Phase.MENU:
 		if code >= KEY_1 and code <= KEY_9:
 			choose_enemy(code - KEY_1)
+		elif code == KEY_M:
+			map_requested.emit()
 		return
 	if code == KEY_TAB or code == KEY_SHIFT:
 		swap_weapon()
@@ -531,6 +559,9 @@ func _on_key(code: int) -> void:
 ## A short touch: buttons first, then whatever a tap means in this phase.
 func _on_tap_at(p: Vector2) -> void:
 	if phase == Phase.MENU:
+		if _map_button_rect().has_point(p):
+			map_requested.emit()
+			return
 		for i in enemies.size():
 			if _menu_card(i).has_point(p):
 				choose_enemy(i)
@@ -542,13 +573,13 @@ func _on_tap_at(p: Vector2) -> void:
 	elif _is_human() and _bar_rect().has_point(p):
 		spend_bar()
 	elif phase == Phase.WON or phase == Phase.LOST:
-		show_menu()
+		_after_result()
 
 
 func _on_tap() -> void:
 	match phase:
 		Phase.WON, Phase.LOST:
-			show_menu()
+			_after_result()
 		Phase.OPENING:
 			casting = true
 			cast_input.clear()
@@ -901,9 +932,9 @@ func _draw() -> void:
 		Phase.BREAK:
 			info = ("DRAWING  %.1fs" if casting else "BREAK  flick, combo or spell  %.1fs") % ((phase_end_ms - clock_ms) / 1000.0)
 		Phase.WON:
-			info = "Victory. Tap to choose a bounty"
+			info = "Victory. Tap to continue" if run_mode else "Victory. Tap to choose a bounty"
 		Phase.LOST:
-			info = "Defeated. Tap to choose a bounty"
+			info = "Defeated. Tap to continue" if run_mode else "Defeated. Tap to choose a bounty"
 	if info != "":
 		draw_string(font, Vector2(0, 150), info, HORIZONTAL_ALIGNMENT_CENTER, size.x, 28)
 
@@ -1048,6 +1079,15 @@ func _draw_menu(size: Vector2, font: Font) -> void:
 		draw_string(font, r.position + Vector2(0, 62), str(e.get("name", e.get("id", ""))), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 34, Color(1, 0.85, 0.5))
 		draw_multiline_string(font, r.position + Vector2(24, 110), str(e.get("blurb", "")), HORIZONTAL_ALIGNMENT_CENTER, r.size.x - 48, 20, 3, Color(1, 1, 1, 0.75))
 		draw_string(font, r.position + Vector2(0, r.size.y - 24), "Tap to fight", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 18, Color(1, 1, 1, 0.5))
+	var m := _map_button_rect()
+	draw_rect(m, Color(1, 0.8, 0.4, 0.15))
+	draw_rect(m, Color(1, 0.8, 0.4, 0.8), false, 2.0)
+	draw_string(font, m.position + Vector2(0, m.size.y / 2.0 + 9), "Back to the map", HORIZONTAL_ALIGNMENT_CENTER, m.size.x, 24, Color(1, 1, 1, 0.9))
+
+
+func _map_button_rect() -> Rect2:
+	var size := get_viewport_rect().size
+	return Rect2(Vector2(size.x / 2.0 - 160, size.y * 0.36 + 250), Vector2(320, 60))
 
 
 ## The opening's prompt: a row of big arrows over the enemy. Done ones turn
