@@ -6,16 +6,16 @@
     1.75
   ],
   "camera_pos": [
-    0.35,
-    1.95,
-    4.1
+    -0.15,
+    1.8,
+    3.6
   ],
   "camera_look": [
-    0.15,
-    1.15,
+    0.45,
+    1.1,
     0.0
   ],
-  "camera_fov": 46,
+  "camera_fov": 56,
   "windup_reach": 0.55,
   "windup_back": 0.12,
   "swing_lead_ms": 50,

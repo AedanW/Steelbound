@@ -88,7 +88,7 @@ func _build_world() -> void:
 
 	camera = Camera3D.new()
 	camera.fov = c("camera_fov")
-	camera.keep_aspect = Camera3D.KEEP_WIDTH
+	camera.keep_aspect = Camera3D.KEEP_HEIGHT
 	add_child(camera)
 	camera.position = _v3("camera_pos")
 	camera.look_at(_v3("camera_look"))

@@ -4,7 +4,7 @@ extends SceneTree
 var d
 var ok := true
 var ran := false
-const C := Vector2(360, 700)
+const C := Vector2(640, 400)
 const UP := Vector2(0, -110)
 const DOWN := Vector2(0, 110)
 const LEFT := Vector2(-110, 0)

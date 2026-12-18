@@ -53,7 +53,7 @@ func _process(_delta: float) -> bool:
 	duel.cast_input = ["NE", "SE"] if duel.casting else []
 	duel.combo_input = ["N", "E"] if s[0] == "opening" else []
 	duel.touch_active = duel.casting
-	duel.stroke = PackedVector2Array([Vector2(250, 760), Vector2(340, 670), Vector2(430, 760)]) if duel.casting else PackedVector2Array()
+	duel.stroke = PackedVector2Array([Vector2(560, 470), Vector2(650, 380), Vector2(740, 470)]) if duel.casting else PackedVector2Array()
 	duel.phase_end_ms = duel.clock_ms + 1000
 	if s[3] >= 0:
 		duel.strike_dir = s[2]

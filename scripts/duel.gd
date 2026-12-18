@@ -348,7 +348,7 @@ func _cast_symbol(symbol: Array) -> void:
 func _guide_toggle_rect() -> Rect2:
 	var w := get_viewport_rect().size.x
 	var s := t("guide_toggle_px")
-	return Rect2(w - s, 140, s, s * 0.6)
+	return Rect2(w - s - 24, 24, s, s * 0.45)
 
 
 func _in_guide_toggle(p: Vector2) -> bool:
@@ -544,12 +544,13 @@ func _draw() -> void:
 		draw_line(base, tip, Color(1, 0.95, 0.8, 0.4 + 0.6 * p), 6)
 		draw_dashed_line(center, center + dvec * 320, Color(1, 1, 1, 0.25), 2, 12)
 
-	# Bars
-	_bar(Vector2(40, 60), size.x - 80, enemy_hp / t("enemy_max_health"), Color(0.8, 0.3, 0.35), "Enemy", font)
-	_bar(Vector2(40, 110), size.x - 80, posture / t("posture_max"), Color(1, 0.7, 0.2), "Posture", font)
-	_bar(Vector2(40, size.y - 90), size.x - 80, player_hp / t("player_max_health"), Color(0.3, 0.8, 0.5), "You", font)
+	# Bars: enemy top centre, player bottom left (landscape layout)
+	var ebw := size.x * 0.4
+	_bar(Vector2((size.x - ebw) / 2.0, 44), ebw, enemy_hp / t("enemy_max_health"), Color(0.8, 0.3, 0.35), "Enemy", font)
+	_bar(Vector2((size.x - ebw) / 2.0, 88), ebw, posture / t("posture_max"), Color(1, 0.7, 0.2), "Posture", font)
+	_bar(Vector2(48, size.y - 70), size.x * 0.3, player_hp / t("player_max_health"), Color(0.3, 0.8, 0.5), "You", font)
 
-	draw_string(font, Vector2(40, size.y - 30), build_label, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1, 1, 1, 0.35))
+	draw_string(font, Vector2(48, size.y - 22), build_label, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1, 1, 1, 0.35))
 
 	# Guide toggle button
 	var g := _guide_toggle_rect()
@@ -569,7 +570,7 @@ func _draw() -> void:
 		Phase.LOST:
 			info = "Defeated. Tap to restart"
 	if info != "":
-		draw_string(font, Vector2(0, size.y * 0.7), info, HORIZONTAL_ALIGNMENT_CENTER, size.x, 30)
+		draw_string(font, Vector2(0, 150), info, HORIZONTAL_ALIGNMENT_CENTER, size.x, 28)
 
 	if phase == Phase.OPENING:
 		_draw_spell_list(size, font)
@@ -578,17 +579,22 @@ func _draw() -> void:
 			draw_polyline(stroke, Color(0.75, 0.95, 1.0, 0.95), 5.0, true)
 
 	if clock_ms < message_until_ms:
-		draw_string(font, Vector2(0, center.y + 140), message, HORIZONTAL_ALIGNMENT_CENTER, size.x, 40, flash_color)
+		draw_string(font, Vector2(center.x - 300, center.y + 140), message, HORIZONTAL_ALIGNMENT_CENTER, 600, 40, flash_color)
 		if message == "Fizzle" and not fizzle_read.is_empty():
-			var x0 := size.x / 2.0 - (fizzle_read.size() - 1) * 25.0
+			var x0 := center.x - (fizzle_read.size() - 1) * 25.0
 			for i in fizzle_read.size():
 				_draw_arrow(Vector2(x0 + i * 50, center.y + 180), DIR_NAMES.find(fizzle_read[i]), 15.0, Color(1, 1, 1, 0.7), 3.0)
+
+	# The game is landscape; ask portrait players to turn the phone.
+	if size.x < size.y:
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.05, 0.05, 0.08, 0.92))
+		draw_string(font, Vector2(0, size.y / 2.0), "Turn your phone sideways", HORIZONTAL_ALIGNMENT_CENTER, size.x, 36)
 
 
 ## Combo and spell lists with arrows. Steps entered so far light up on every
 ## entry that still matches; while casting, entries that can't match fade out.
 func _draw_spell_list(size: Vector2, font: Font) -> void:
-	var y := size.y * 0.735
+	var y := size.y * 0.3
 	y = _draw_move_list(combos, combo_input, not casting, false, y, size, font, Color(1, 0.8, 0.4))
 	y += 10
 	_draw_move_list(spells, cast_input, casting, casting, y, size, font, Color(0.45, 0.85, 1.0))
@@ -596,8 +602,8 @@ func _draw_spell_list(size: Vector2, font: Font) -> void:
 
 func _draw_move_list(list: Array, input: Array, active: bool, fade_others: bool, y: float, size: Vector2, font: Font, hi: Color) -> float:
 	var n := input.size()
-	var name_x := size.x * 0.2
-	var arrows_x := size.x * 0.5
+	var name_x := size.x * 0.69
+	var arrows_x := size.x * 0.8
 	for item in list:
 		var sym: Array = item["symbol"]
 		var matching: bool = n > 0 and sym.slice(0, n) == input
