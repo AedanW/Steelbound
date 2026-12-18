@@ -27,6 +27,10 @@ Mostly from an iPhone, testing the web build in Safari and asking for changes by
 | `tests/screenshots.gd` | Renders still frames of set poses; add `--fake-models` to test the model loader |
 | `tests/fake_fighter.gd` | Stand-in rigged model with every expected clip |
 
+## Other agents
+
+Astra (another AI agent) works on character models in this repo under `AGENTS.md`: on its own branches, in `models/` and `data/models.json`, through pull requests. Fetch and rebase before every push to `main`; never force-push. When asked to merge an Astra pull request, run the tests and render the screenshot stills (with the new models) first.
+
 ## Rules
 
 - **Tuning goes in data files, not code.** If a feel change needs a new number, add it to `tuning.json` and read it with `t("key")`.
