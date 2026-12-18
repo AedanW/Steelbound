@@ -15,6 +15,7 @@ Mostly from an iPhone, testing the web build in Safari and asking for changes by
 | --- | --- |
 | `data/tuning.json` | All timing, damage and posture numbers |
 | `data/spells.json` | Spell symbols (N NE E SE S SW W NW) and effects |
+| `data/weapons.json` | Placeholder weapon combos and finishers |
 | `data/arena.json` | Camera, fighter positions, placeholder animation timing |
 | `scripts/duel.gd` | Combat state machine, input, 2D HUD |
 | `scripts/arena.gd` | 3D arena: camera, primitive mannequins, poses driven by duel state |

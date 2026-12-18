@@ -43,7 +43,7 @@ func _run() -> void:
 	_tap(Vector2(360, 700))
 	for v in [Vector2(100, 0), Vector2(-80, 80), Vector2(100, 0)]:
 		_swipe(Vector2(360, 700), v)
-	_check(d.posture == 20, "Shatter adds 20 posture (%s)" % d.posture)
+	_check(d.phase == d.Phase.BREAK, "Shatter breaks posture")
 	# Plain swipe in an opening is a weapon hit, and casting still works after it
 	_open()
 	var before: float = d.enemy_hp
@@ -53,6 +53,18 @@ func _run() -> void:
 	for v in [Vector2(80, -80), Vector2(80, 80), Vector2(80, -80)]:
 		_swipe(Vector2(360, 700), v)
 	_check(d.enemy_hp == before - 11, "Bolt after a hit (hp %s)" % d.enemy_hp)
+	# Cross combo: N E S W = 4 hits of 3 plus a 10 finisher, then the opening ends
+	_open()
+	before = d.enemy_hp
+	for v in [Vector2(0, -100), Vector2(100, 0), Vector2(0, 100), Vector2(-100, 0)]:
+		_swipe(Vector2(360, 700), v)
+	_check(d.enemy_hp == before - 22 and d.phase == d.Phase.PAUSE, "Cross combo deals 22 and ends opening (hp %s -> %s)" % [before, d.enemy_hp])
+	# X combo: NE SE SW NW = 4 hits plus 25 posture
+	_open()
+	d.posture = 0
+	for v in [Vector2(80, -80), Vector2(80, 80), Vector2(-80, 80), Vector2(-80, -80)]:
+		_swipe(Vector2(360, 700), v)
+	_check(d.posture == 33, "X combo adds 8 + 25 posture (%s)" % d.posture)
 	# Leftover swipe well before a strike is ignored, not a failed parry
 	d.phase = d.Phase.STRING
 	d.strikes_left = 2

@@ -45,6 +45,7 @@ func _process(_delta: float) -> bool:
 	duel.show_guide = s[4]
 	duel.casting = s[0] == "opening_cast"
 	duel.cast_input = ["NE", "SE"] if duel.casting else []
+	duel.combo_input = ["N", "E"] if s[0] == "opening" else []
 	duel.phase_end_ms = duel.clock_ms + 1000
 	if s[3] >= 0:
 		duel.strike_dir = s[2]

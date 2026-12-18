@@ -32,6 +32,8 @@ var perfects_this_string := 0
 # Opening / casting
 var casting := false
 var cast_input: Array = []
+var combos: Array = []
+var combo_input: Array = []
 
 # Touch tracking
 var touch_start := Vector2.ZERO
@@ -53,6 +55,7 @@ var build_label := "dev build"
 func _ready() -> void:
 	tuning = _load_json("res://data/tuning.json")
 	spells = _load_json("res://data/spells.json").get("spells", [])
+	combos = _load_json("res://data/weapons.json").get("combos", [])
 	show_guide = bool(tuning.get("show_guide", true))
 	# Written by the web build workflow; absent when running locally.
 	if FileAccess.file_exists("res://data/build.json"):
@@ -88,6 +91,7 @@ func _enter_pause(length_ms: float = -1.0) -> void:
 	phase = Phase.PAUSE
 	casting = false
 	cast_input.clear()
+	combo_input.clear()
 	phase_end_ms = clock_ms + (length_ms if length_ms >= 0.0 else t("pause_before_string_ms"))
 
 
@@ -253,17 +257,59 @@ func _on_swipe(dir: int) -> void:
 			if casting:
 				_cast_step(dir)
 			else:
-				# Basic weapon hit until weapons with combos exist. The opening keeps
-				# going, so you can keep hitting or tap to switch to a spell.
-				_damage_enemy(t("opening_hit_damage"))
-				attack_hit.emit(dir)
-				_flash(Color(1, 1, 1), "-%d" % int(t("opening_hit_damage")))
-				if phase == Phase.OPENING:
-					_add_posture(t("opening_hit_posture"))
+				_weapon_hit(dir)
 		Phase.BREAK:
 			_damage_enemy(t("break_hit_damage"))
 			attack_hit.emit(dir)
 			_flash(Color(1, 0.6, 0.1), "-%d" % int(t("break_hit_damage")))
+
+
+## Every swipe in an opening is a hit. Swipes that follow a combo's symbol
+## build toward its finisher; finishing one ends the opening.
+func _weapon_hit(dir: int) -> void:
+	_damage_enemy(t("opening_hit_damage"))
+	attack_hit.emit(dir)
+	_flash(Color(1, 1, 1), "-%d" % int(t("opening_hit_damage")))
+	if phase != Phase.OPENING:
+		return
+	_add_posture(t("opening_hit_posture"))
+	if phase != Phase.OPENING:
+		return
+	combo_input.append(DIR_NAMES[dir])
+	if not _any_prefix(combos, combo_input):
+		# Off-pattern: start over, counting this swipe if it opens a combo.
+		combo_input = [DIR_NAMES[dir]]
+		if not _any_prefix(combos, combo_input):
+			combo_input.clear()
+			return
+	for cmb in combos:
+		var sym: Array = cmb["symbol"]
+		if sym == combo_input:
+			_apply_effect(cmb["effect"], float(cmb["amount"]))
+			_flash(Color(1, 0.85, 0.4), cmb["name"] + "!")
+			attack_hit.emit(dir)
+			combo_input.clear()
+			if phase == Phase.OPENING:
+				_enter_pause(t("after_opening_pause_ms"))
+			return
+
+
+func _any_prefix(list: Array, input: Array) -> bool:
+	for item in list:
+		var sym: Array = item["symbol"]
+		if sym.slice(0, input.size()) == input:
+			return true
+	return false
+
+
+func _apply_effect(effect: String, amount: float) -> void:
+	match effect:
+		"damage":
+			_damage_enemy(amount)
+		"posture":
+			_add_posture(amount)
+		"heal":
+			player_hp = minf(player_hp + amount, t("player_max_health"))
 
 
 func _try_parry(dir: int) -> void:
@@ -298,14 +344,7 @@ func _cast_step(dir: int) -> void:
 
 
 func _apply_spell(s: Dictionary) -> void:
-	var amount := float(s["amount"])
-	match s["effect"]:
-		"damage":
-			_damage_enemy(amount)
-		"posture":
-			_add_posture(amount)
-		"heal":
-			player_hp = minf(player_hp + amount, t("player_max_health"))
+	_apply_effect(s["effect"], float(s["amount"]))
 	_flash(Color(0.5, 0.8, 1.0), s["name"])
 	spell_cast.emit(s["name"])
 	casting = false
@@ -388,7 +427,7 @@ func _draw() -> void:
 		Phase.LOST:
 			info = "Defeated. Tap to restart"
 	if info != "":
-		draw_string(font, Vector2(0, size.y * 0.74), info, HORIZONTAL_ALIGNMENT_CENTER, size.x, 30)
+		draw_string(font, Vector2(0, size.y * 0.7), info, HORIZONTAL_ALIGNMENT_CENTER, size.x, 30)
 
 	if phase == Phase.OPENING:
 		_draw_spell_list(size, font)
@@ -397,23 +436,32 @@ func _draw() -> void:
 		draw_string(font, Vector2(0, center.y + 140), message, HORIZONTAL_ALIGNMENT_CENTER, size.x, 40, flash_color)
 
 
-## Spell list with arrows. While casting, the steps entered so far light up on
-## every spell that still matches; spells that can no longer match fade out.
+## Combo and spell lists with arrows. Steps entered so far light up on every
+## entry that still matches; while casting, entries that can't match fade out.
 func _draw_spell_list(size: Vector2, font: Font) -> void:
-	var n := cast_input.size()
-	var y := size.y * 0.785
-	var name_x := size.x * 0.22
-	var arrows_x := size.x * 0.52
-	for s in spells:
-		var sym: Array = s["symbol"]
-		var matching: bool = sym.slice(0, n) == cast_input
-		var row_alpha := 1.0 if (matching or not casting) else 0.25
-		draw_string(font, Vector2(name_x, y + 8), s["name"], HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color(1, 1, 1, 0.85 * row_alpha))
+	var y := size.y * 0.735
+	y = _draw_move_list(combos, combo_input, not casting, false, y, size, font, Color(1, 0.8, 0.4))
+	y += 10
+	_draw_move_list(spells, cast_input, casting, casting, y, size, font, Color(0.45, 0.85, 1.0))
+
+
+func _draw_move_list(list: Array, input: Array, active: bool, fade_others: bool, y: float, size: Vector2, font: Font, hi: Color) -> float:
+	var n := input.size()
+	var name_x := size.x * 0.2
+	var arrows_x := size.x * 0.5
+	for item in list:
+		var sym: Array = item["symbol"]
+		var matching: bool = n > 0 and sym.slice(0, n) == input
+		var row_alpha := 0.25 if (fade_others and not matching and n > 0) else 1.0
+		if not active and not fade_others and casting:
+			row_alpha = 0.35
+		draw_string(font, Vector2(name_x, y + 8), item["name"], HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color(1, 1, 1, 0.85 * row_alpha))
 		for i in sym.size():
-			var done := casting and matching and i < n
-			var col := Color(0.45, 0.85, 1.0) if done else Color(1, 1, 1, 0.7 * row_alpha)
-			_draw_arrow(Vector2(arrows_x + i * 56, y), DIR_NAMES.find(sym[i]), 18.0, col, 4.0 if done else 3.0)
-		y += 50
+			var done := active and matching and i < n
+			var col := hi if done else Color(1, 1, 1, 0.7 * row_alpha)
+			_draw_arrow(Vector2(arrows_x + i * 50, y), DIR_NAMES.find(sym[i]), 16.0, col, 4.0 if done else 3.0)
+		y += 42
+	return y
 
 
 func _draw_arrow(c: Vector2, dir: int, r: float, col: Color, width: float) -> void:

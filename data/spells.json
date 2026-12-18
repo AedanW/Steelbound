@@ -1,8 +1,35 @@
 {
-  "_note": "Directions: N NE E SE S SW W NW. Effects: damage, posture, heal.",
+  "_note": "Directions: N NE E SE S SW W NW. Effects: damage, posture, heal. Shatter is set to 100 (a full break) for testing; it was 20.",
   "spells": [
-    { "name": "Bolt",    "symbol": ["NE", "SE", "NE"], "effect": "damage",  "amount": 8 },
-    { "name": "Shatter", "symbol": ["E", "SW", "E"],   "effect": "posture", "amount": 20 },
-    { "name": "Mend",    "symbol": ["NW", "S", "NE"],  "effect": "heal",    "amount": 12 }
+    {
+      "name": "Bolt",
+      "symbol": [
+        "NE",
+        "SE",
+        "NE"
+      ],
+      "effect": "damage",
+      "amount": 8
+    },
+    {
+      "name": "Shatter",
+      "symbol": [
+        "E",
+        "SW",
+        "E"
+      ],
+      "effect": "posture",
+      "amount": 100
+    },
+    {
+      "name": "Mend",
+      "symbol": [
+        "NW",
+        "S",
+        "NE"
+      ],
+      "effect": "heal",
+      "amount": 12
+    }
   ]
 }
