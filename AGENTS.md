@@ -37,3 +37,11 @@ xvfb-run -s "-screen 0 1280x720x24" godot --rendering-driver opengl3 --resolutio
 ```
 
 For model changes, the screenshot stills are the main check: look at the guard, wind-up, opening and break poses.
+
+For models made for the new art direction (stylized, toon-shaded; see the design doc's Art direction section), also render the lighting test with your model as the enemy and check that shadow falls in clean shapes and the glow reads in all three scenes:
+
+```
+xvfb-run -s "-screen 0 1280x720x24" godot --rendering-driver opengl3 --resolution 1280x720 -s tests/style/style_test.gd -- /tmp/style --enemy res://models/style_test/orc_style.glb
+```
+
+Name glowing materials `Glow_*` (`Glow_Eyes`, `Glow_Scars`, ...); the test lights any material with that prefix.

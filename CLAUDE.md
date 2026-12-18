@@ -40,6 +40,7 @@ Mostly from an iPhone, testing the web build in Safari and asking for changes by
 | `tests/input_test.gd` | Drives spells (drawn strokes), flicks and combos through simulated touch |
 | `tests/screenshots.gd` | Renders still frames of set poses; add `--fake-models` to test the model loader |
 | `tests/fake_fighter.gd` | Stand-in rigged model with every expected clip |
+| `tests/style/` | Art direction lighting test (not used by the game): toon and outline shaders, and `style_test.gd`, which renders the duel camera in a meadow, at dusk and at night plus the current look; `--enemy <glb>` swaps the enemy; materials named `Glow_*` glow |
 
 ## Other agents
 
@@ -64,6 +65,7 @@ godot --headless -s tests/input_test.gd    # spells, flicks and combos through s
 godot --headless -s tests/map_test.gd      # map traversal and the duel hand-off
 godot --headless -s tests/run_test.gd      # the run, world and hall systems
 xvfb-run -s "-screen 0 1280x720x24" godot --rendering-driver opengl3 --resolution 1280x720 -s tests/screenshots.gd -- /tmp/shots
+xvfb-run -s "-screen 0 1280x720x24" godot --rendering-driver opengl3 --resolution 1280x720 -s tests/style/style_test.gd -- /tmp/style [--enemy res://models/x.glb]  # lighting test
 godot --headless --export-release "Web" build/web/index.html
 ```
 
