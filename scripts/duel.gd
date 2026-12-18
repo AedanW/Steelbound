@@ -592,7 +592,7 @@ func _weapon_hit(dir: int) -> void:
 	_gain_bar()
 	for cmb in combos:
 		var sym: Array = cmb["symbol"]
-		if sym == combo_input:
+		if sym.size() == combo_input.size() and _loop_offset(sym, combo_input) >= 0:
 			var b := _finisher_boost()
 			_apply_effect(cmb["effect"], float(cmb["amount"]) * b["mult"] * b["times"])
 			_flash(Color(1, 0.85, 0.4), cmb["name"] + "!" + b["note"])
@@ -708,12 +708,29 @@ func _combo_fx(fx: String, times: int) -> void:
 		effects.append({"fx": "slash_plus" if fx == "slash_x" else "slash_x", "t0": clock_ms + 160.0, "dur": 320.0})
 
 
+## Weapon combos loop: they can start at any step and wrap around, so Cross
+## (N E S W) also takes E S W N, S W N E and W N E S.
 func _any_prefix(list: Array, input: Array) -> bool:
 	for item in list:
-		var sym: Array = item["symbol"]
-		if sym.slice(0, input.size()) == input:
+		if _loop_offset(item["symbol"], input) >= 0:
 			return true
 	return false
+
+
+## The step of `sym` that `input` starts from when read as a loop, or -1.
+func _loop_offset(sym: Array, input: Array) -> int:
+	var n := sym.size()
+	if input.size() > n or n == 0:
+		return -1
+	for k in n:
+		var ok := true
+		for j in input.size():
+			if sym[(k + j) % n] != input[j]:
+				ok = false
+				break
+		if ok:
+			return k
+	return -1
 
 
 func _apply_effect(effect: String, amount: float) -> void:
@@ -941,25 +958,26 @@ func _draw_panels(size: Vector2, font: Font) -> void:
 	if swap_bonus_armed:
 		draw_string(font, Vector2(x, y + 46), "First combo after swap +%d%%" % int(round((t("swap_bonus_mult") - 1.0) * 100)), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(gold, 0.9))
 	var combo_dim := 1.0 if phase == Phase.BREAK else 0.4
-	draw_string(font, Vector2(x, y + 78), "BREAK COMBOS", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(gold, 0.8 * combo_dim))
-	_draw_move_list(combos, combo_input, not casting, false, y + 110, x, x + 110, 40, 13.0, font, gold, combo_dim)
+	draw_string(font, Vector2(x, y + 78), "BREAK COMBOS  start anywhere, loop", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(gold, 0.8 * combo_dim))
+	_draw_move_list(combos, combo_input, not casting, false, y + 110, x, x + 110, 40, 13.0, font, gold, combo_dim, true)
 	_draw_buttons(size, font)
 
 
 ## A list of named arrow symbols. Steps entered so far light up on every entry
 ## that still matches; while casting, entries that can't match fade out.
-func _draw_move_list(list: Array, input: Array, active: bool, fade_others: bool, y: float, name_x: float, arrows_x: float, step: float, r: float, font: Font, hi: Color, dim := 1.0) -> float:
+func _draw_move_list(list: Array, input: Array, active: bool, fade_others: bool, y: float, name_x: float, arrows_x: float, step: float, r: float, font: Font, hi: Color, dim := 1.0, loop := false) -> float:
 	var n := input.size()
 	for item in list:
 		var sym: Array = item["symbol"]
-		var matching: bool = n > 0 and sym.slice(0, n) == input
+		var off := (_loop_offset(sym, input) if loop else (0 if sym.slice(0, n) == input else -1)) if n > 0 else -1
+		var matching: bool = off >= 0
 		var row_alpha := 0.25 if (fade_others and not matching and n > 0) else 1.0
 		if not active and not fade_others and casting:
 			row_alpha = 0.35
 		row_alpha *= dim
 		draw_string(font, Vector2(name_x, y + 7), item["name"], HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(1, 1, 1, 0.85 * row_alpha))
 		for i in sym.size():
-			var done := active and matching and i < n
+			var done := active and matching and posmod(i - off, sym.size()) < n
 			var col := Color(hi, dim) if done else Color(1, 1, 1, 0.7 * row_alpha)
 			_draw_arrow(Vector2(arrows_x + i * step, y), DIR_NAMES.find(sym[i]), r, col, 4.0 if done else 3.0)
 		y += 36

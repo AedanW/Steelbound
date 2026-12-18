@@ -66,7 +66,7 @@ func _process(_delta: float) -> bool:
 	duel.show_guide = s[4]
 	duel.casting = s[0] == "opening_cast"
 	duel.cast_input = ["NE", "SE"] if duel.casting else []
-	duel.combo_input = ["N", "E"] if s[0] == "break" else []
+	duel.combo_input = ["S", "W"] if s[0] == "break" else []
 	duel.qte_seq = [6, 0, 2, 4] if s[0].begins_with("axe") else [6, 0, 3, 5, 7, 2, 4, 1]
 	duel.qte_pos = 3 if s[0] == "opening" or s[0] == "opening_block" else (1 if s[0] == "axe_opening" else 0)
 	if s[0] == "opening_block" and f == 33:

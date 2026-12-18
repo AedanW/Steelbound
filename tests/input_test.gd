@@ -207,6 +207,25 @@ func _run() -> void:
 	d.swap_ready_ms = 0.0
 	_tap(d._swap_rect().get_center())
 	_check(d.weapon()["id"] == "axe", "swap button swaps")
+	# Combos loop: Cross can start anywhere (S W N E)
+	_open()
+	d.weapon_idx = 0
+	d.combos = d.weapon()["combos"]
+	d.swap_bonus_armed = false
+	d.empowered = 0
+	d.phase = d.Phase.BREAK
+	hp = d.enemy_hp
+	for v in [DOWN, LEFT, UP, RIGHT]:
+		_stroke(C, [v])
+	_check(d.enemy_hp == hp - 4 * 6 - 10, "Cross from the middle (S W N E) lands (hp %s -> %s)" % [hp, d.enemy_hp])
+	hp = d.enemy_hp
+	for v in [RIGHT, DOWN, LEFT, UP]:
+		_stroke(C, [v])
+	_check(d.enemy_hp == hp - 4 * 6 - 10, "Cross from E (E S W N) lands")
+	hp = d.enemy_hp
+	for v in [RIGHT, LEFT, UP, DOWN]:
+		_stroke(C, [v])
+	_check(d.enemy_hp == hp - 4 * 6, "out of order (E W N S) is not a combo")
 	print("ALL PASS" if ok else "FAILURES")
 	quit(0 if ok else 1)
 
