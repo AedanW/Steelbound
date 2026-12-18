@@ -5,7 +5,11 @@
       "id": "orc",
       "name": "Orc brute",
       "blurb": "Slow, heavy swings. Short strings, hits hard.",
-      "model": { "path": "res://models/orc.glb", "scale": 1.0, "yaw_deg": 0 },
+      "model": {
+        "path": "res://models/orc.glb",
+        "scale": 1.0,
+        "yaw_deg": 0
+      },
       "tuning": {
         "enemy_max_health": 120,
         "windup_min_ms": 520,
@@ -21,7 +25,11 @@
       "id": "bandit",
       "name": "Bandit",
       "blurb": "Quick and tricky. Long strings, baits early parries.",
-      "model": { "path": "res://models/bandit.glb", "scale": 1.0, "yaw_deg": 0 },
+      "model": {
+        "path": "res://models/bandit.glb",
+        "scale": 1.0,
+        "yaw_deg": 0
+      },
       "tuning": {
         "enemy_max_health": 90,
         "windup_min_ms": 420,
@@ -31,6 +39,27 @@
         "delay_chance": 0.2,
         "gap_between_strikes_ms": 160,
         "damage_taken_per_hit": 8
+      }
+    },
+    {
+      "id": "veteran",
+      "name": "Orc veteran",
+      "blurb": "Seasoned swordsman. Mixes fast and delayed cuts, hard to break.",
+      "model": {
+        "path": "res://models/veteran/sword.tscn",
+        "scale": 1.0,
+        "yaw_deg": 0
+      },
+      "tuning": {
+        "enemy_max_health": 140,
+        "windup_min_ms": 400,
+        "windup_max_ms": 680,
+        "string_min_strikes": 3,
+        "string_max_strikes": 4,
+        "delay_chance": 0.3,
+        "gap_between_strikes_ms": 150,
+        "damage_taken_per_hit": 11,
+        "posture_max": 130
       }
     }
   ]

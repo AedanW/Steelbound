@@ -1030,9 +1030,9 @@ func _draw_buttons(_size: Vector2, font: Font) -> void:
 
 func _menu_card(i: int) -> Rect2:
 	var size := get_viewport_rect().size
-	var cw := 380.0
+	var gap := 40.0
+	var cw := minf(380.0, (size.x - 80.0 - gap * (enemies.size() - 1)) / maxf(enemies.size(), 1))
 	var ch := 220.0
-	var gap := 60.0
 	var total := enemies.size() * cw + (enemies.size() - 1) * gap
 	return Rect2(Vector2((size.x - total) / 2.0 + i * (cw + gap), size.y * 0.36), Vector2(cw, ch))
 

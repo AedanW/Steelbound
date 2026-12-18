@@ -41,6 +41,11 @@ func _init() -> void:
 		["axe_opening", 2, 0, -1, false],
 		["axe_break", 3, 0, -1, false],
 		["bandit_enemy", 1, 5, 330, false],
+		["veteran_guard", 0, 0, -1, false],
+		["veteran_windup_N", 1, 6, 330, false],
+		["veteran_windup_SW", 1, 3, 330, false],
+		["veteran_opening_block", 2, 0, -1, false],
+		["veteran_break", 3, 0, -1, false],
 		["menu", 7, 0, -1, false],
 	]
 
@@ -62,14 +67,16 @@ func _process(_delta: float) -> bool:
 		duel.human_bar = 60.0 if s[0] == "axe_break" else 25.0
 		if s[0] == "bandit_enemy" and duel.enemy_def["id"] != "bandit" and not ("--fake-models" in OS.get_cmdline_user_args()):
 			duel.choose_enemy(1)
+		if s[0].begins_with("veteran") and duel.enemy_def["id"] != "veteran" and not ("--fake-models" in OS.get_cmdline_user_args()):
+			duel.choose_enemy(2)
 	duel.phase = s[1]
 	duel.show_guide = s[4]
 	duel.casting = s[0] == "opening_cast"
 	duel.cast_input = ["NE", "SE"] if duel.casting else []
 	duel.combo_input = ["S", "W"] if s[0] == "break" else []
 	duel.qte_seq = [6, 0, 2, 4] if s[0].begins_with("axe") else [6, 0, 3, 5, 7, 2, 4, 1]
-	duel.qte_pos = 3 if s[0] == "opening" or s[0] == "opening_block" else (1 if s[0] == "axe_opening" else 0)
-	if s[0] == "opening_block" and f == 33:
+	duel.qte_pos = 3 if s[0] == "opening" or s[0].ends_with("opening_block") else (1 if s[0] == "axe_opening" else 0)
+	if (s[0] == "opening_block" or s[0] == "veteran_opening_block") and f == 33:
 		duel._qte_step(5)
 	duel.opening_start_ms = duel.clock_ms - 600
 	duel.touch_active = duel.casting

@@ -3,7 +3,7 @@ extends SceneTree
 
 func _init() -> void:
 	var ok := true
-	for e in [0, 1]:
+	for e in [0, 1, 2]:
 		ok = _run("idle", false, e) and ok
 		ok = _run("perfect parries + Bolt", true, e) and ok
 	print("ALL PASS" if ok else "FAILURES")
