@@ -37,6 +37,12 @@ jobs:
           mv templates/web_* $tpl/
           rm -rf templates *.zip *.tpz
 
+      - name: Stamp build number
+        run: |
+          when=$(TZ=America/Cambridge_Bay date '+%b %-d %H:%M')
+          echo "{\"label\": \"Build ${{ github.run_number }} · ${GITHUB_SHA::7} · $when\"}" > data/build.json
+          cat data/build.json
+
       - name: Import and export
         run: |
           ./godot --headless --import || true

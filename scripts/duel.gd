@@ -47,12 +47,16 @@ var flash_until_ms := 0.0
 var has_3d := false
 var enemy_screen_pos := Vector2.ZERO
 var show_guide := true
+var build_label := "dev build"
 
 
 func _ready() -> void:
 	tuning = _load_json("res://data/tuning.json")
 	spells = _load_json("res://data/spells.json").get("spells", [])
 	show_guide = bool(tuning.get("show_guide", true))
+	# Written by the web build workflow; absent when running locally.
+	if FileAccess.file_exists("res://data/build.json"):
+		build_label = str(_load_json("res://data/build.json").get("label", build_label))
 	_reset()
 
 
@@ -352,6 +356,8 @@ func _draw() -> void:
 	_bar(Vector2(40, 60), size.x - 80, enemy_hp / t("enemy_max_health"), Color(0.8, 0.3, 0.35), "Enemy", font)
 	_bar(Vector2(40, 110), size.x - 80, posture / t("posture_max"), Color(1, 0.7, 0.2), "Posture", font)
 	_bar(Vector2(40, size.y - 90), size.x - 80, player_hp / t("player_max_health"), Color(0.3, 0.8, 0.5), "You", font)
+
+	draw_string(font, Vector2(40, size.y - 30), build_label, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1, 1, 1, 0.35))
 
 	# Guide toggle button
 	var g := _guide_toggle_rect()
