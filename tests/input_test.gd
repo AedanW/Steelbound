@@ -78,12 +78,12 @@ func _run() -> void:
 	var clean := true
 	for i in 200:
 		d._roll_qte()
-		if d.qte_seq.size() < 3 or d.qte_seq.size() > 4:
+		if d.qte_seq.size() < d.t("qte_min_len") or d.qte_seq.size() > d.t("qte_max_len"):
 			clean = false
 		for j in range(1, d.qte_seq.size()):
 			if d.qte_seq[j] == d.qte_seq[j - 1] or d.qte_seq[j] == (d.qte_seq[j - 1] + 4) % 8:
 				clean = false
-	_check(clean, "prompt is 3-4 arrows, no repeats or reversals")
+	_check(clean, "prompt length in range, no repeats or reversals")
 	# All or nothing: the enemy blocks each prompt flick; finishing breaks through for posture
 	_open()
 	_set_qte([UP, RIGHT, DL])

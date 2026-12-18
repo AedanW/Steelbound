@@ -236,7 +236,10 @@ func _damage_enemy(amount: float) -> void:
 # ---------------------------------------------------------------- loop
 
 func _process(delta: float) -> void:
-	clock_ms += delta * 1000.0 * float(tuning.get("game_speed", 1.0))
+	var speed := float(tuning.get("game_speed", 1.0))
+	if phase == Phase.OPENING:
+		speed *= t("opening_time_scale")  # slow motion while the prompt plays out
+	clock_ms += delta * 1000.0 * speed
 	_tick_debuffs()
 	effects = effects.filter(func(e): return clock_ms < e["t0"] + e["dur"])
 	match phase:
@@ -762,26 +765,31 @@ func _draw_move_list(list: Array, input: Array, active: bool, fade_others: bool,
 ## The opening's prompt: a row of big arrows over the enemy. Done ones turn
 ## gold, the current one is large and pulses, a bar under it shows time left.
 func _draw_qte(center: Vector2) -> void:
-	var gap := 96.0
+	# Long prompts shrink to fit between the player and the spell list.
+	var n := qte_seq.size()
+	var gap := minf(96.0, 480.0 / maxf(n - 1, 1))
+	var k := gap / 96.0
 	var y := center.y - 30.0
-	var x0 := center.x - (qte_seq.size() - 1) * gap / 2.0
+	var right_limit := get_viewport_rect().size.x * 0.69 - 50.0
+	var x0 := minf(center.x - (n - 1) * gap / 2.0, right_limit - (n - 1) * gap)
 	var pulse := 0.5 + 0.5 * sin(clock_ms / 60.0)
 	for i in qte_seq.size():
 		var c := Vector2(x0 + i * gap, y)
 		if i < qte_pos:
-			_draw_arrow(c, qte_seq[i], 26.0, Color(1, 0.8, 0.35, 0.9), 6.0)
+			_draw_arrow(c, qte_seq[i], 26.0 * k, Color(1, 0.8, 0.35, 0.9), 6.0 * k)
 		elif i == qte_pos:
 			draw_circle(c, 46.0, Color(0, 0, 0, 0.45))
 			draw_arc(c, 46.0, 0, TAU, 40, Color(1, 1, 1, 0.5 + 0.5 * pulse), 3.0, true)
 			_draw_arrow(c, qte_seq[i], 32.0, Color(1, 1, 1), 8.0)
 		else:
-			draw_circle(c, 34.0, Color(0, 0, 0, 0.35))
-			_draw_arrow(c, qte_seq[i], 22.0, Color(1, 1, 1, 0.7), 4.0)
+			draw_circle(c, 34.0 * k, Color(0, 0, 0, 0.35))
+			_draw_arrow(c, qte_seq[i], 22.0 * k, Color(1, 1, 1, 0.7), 4.0 * k)
 	var total := maxf(phase_end_ms - opening_start_ms, 1.0)
 	var frac := clampf((phase_end_ms - clock_ms) / total, 0.0, 1.0)
-	var w := (qte_seq.size() - 1) * gap + 80.0
-	draw_rect(Rect2(Vector2(center.x - w / 2.0, y + 60), Vector2(w, 6)), Color(1, 1, 1, 0.15))
-	draw_rect(Rect2(Vector2(center.x - w / 2.0, y + 60), Vector2(w * frac, 6)), Color(1, 0.8, 0.35, 0.9))
+	var w := (n - 1) * gap + 80.0
+	var bx := x0 - 40.0
+	draw_rect(Rect2(Vector2(bx, y + 60), Vector2(w, 6)), Color(1, 1, 1, 0.15))
+	draw_rect(Rect2(Vector2(bx, y + 60), Vector2(w * frac, 6)), Color(1, 0.8, 0.35, 0.9))
 
 
 func _draw_arrow(c: Vector2, dir: int, r: float, col: Color, width: float) -> void:
