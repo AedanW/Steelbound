@@ -23,5 +23,7 @@
   "player_parry_pose_ms": 220,
   "player_attack_pose_ms": 160,
   "flinch_ms": 220,
-  "pose_smoothing": 22
+  "pose_smoothing": 22,
+  "model_windup_reach": 1.0,
+  "player_swing_ms": 110
 }

@@ -272,7 +272,11 @@ func _on_attack_hit(dir: int) -> void:
 	player_pose_dir = (_dir_world(dir) + Vector3(0, 0, -1.2)).normalized()
 	player_pose_until = now + c("player_attack_pose_ms")
 	enemy_flinch_until = now + 120
-	_start_player_anim("slash")
+	# A flick swings the blade from the opposite side of the screen. The
+	# player's strike_* clips are named from the opponent's view (mirrored
+	# left-right from behind), so opposite-then-mirror works out to (8 - dir) % 8.
+	# Compressed to player_swing_ms so quick combos keep up.
+	_start_player_anim("strike_" + DuelScript.DIR_NAMES[(8 - dir) % 8], c("player_swing_ms"))
 
 
 func _on_spell_cast(spell_name: String) -> void:
@@ -332,14 +336,23 @@ func _drive_enemy_model(now: float) -> void:
 	if duel.phase == Ph.BREAK:
 		_pose(enemy, "stagger", t_s, true)
 		return
+	var impact_s := float(models_cfg.get("strike_impact_s", 0.12))
+	# A resolved strike (parried early or landed) keeps swinging to the end of its clip.
+	var last_strike := "strike_" + str(DuelScript.DIR_NAMES[duel.last_dir])
+	var last_into: float = (now - duel.last_impact_ms) / 1000.0 + impact_s
+	var next_windup_begun: bool = duel.phase == Ph.STRING and now >= duel.windup_start_ms
+	var eap: AnimationPlayer = enemy["anim"]
+	if not next_windup_begun and eap.has_animation(last_strike) and last_into >= 0.0 and last_into <= eap.get_animation(last_strike).length:
+		_pose(enemy, last_strike, last_into)
+		return
 	if duel.phase == Ph.STRING and now >= duel.windup_start_ms:
 		var dname: String = DuelScript.DIR_NAMES[duel.strike_dir]
-		var impact_s := float(models_cfg.get("strike_impact_s", 0.12))
 		var strike_start: float = duel.impact_ms - impact_s * 1000.0
 		if now < strike_start:
-			# Reach the held wind-up pose early, then hold it until the swing.
+			# The wind-up runs across the whole wind-up time, so the motion
+			# itself is the timer, and flows straight into the swing.
 			var span: float = maxf(strike_start - duel.windup_start_ms, 1.0)
-			var p := clampf((now - duel.windup_start_ms) / (span * c("windup_reach")), 0.0, 1.0)
+			var p := clampf((now - duel.windup_start_ms) / (span * c("model_windup_reach")), 0.0, 1.0)
 			var ap: AnimationPlayer = enemy["anim"]
 			var clip := "windup_" + dname
 			var length := ap.get_animation(clip).length if ap.has_animation(clip) else 0.5
@@ -357,17 +370,29 @@ func _drive_enemy_model(now: float) -> void:
 	_pose(enemy, "idle_guard", t_s, true)
 
 
-func _start_player_anim(anim: String) -> void:
+var player_anim_ms := -1.0  # >0: squeeze the clip into this many ms
+
+
+func _start_player_anim(anim: String, squeeze_ms := -1.0) -> void:
 	player_anim = anim
 	player_anim_start = duel.clock_ms
+	player_anim_ms = squeeze_ms
 
 
 func _drive_player_model(now: float) -> void:
 	var ap: AnimationPlayer = player["anim"]
 	var into := (now - player_anim_start) / 1000.0
-	if player_anim != "" and ap.has_animation(player_anim) and into <= ap.get_animation(player_anim).length:
-		_pose(player, player_anim, into)
-		return
+	if player_anim != "" and ap.has_animation(player_anim):
+		var length := ap.get_animation(player_anim).length
+		if player_anim_ms > 0.0:
+			into *= length / (player_anim_ms / 1000.0)
+		# Hold a block's end pose until the parried strike has landed on it.
+		var hold: bool = player_anim.begins_with("block_") and now < duel.last_impact_ms + 60.0
+		if into <= length or hold:
+			_pose(player, player_anim, into)
+			return
+	elif player_anim != "" and player_anim.begins_with("strike_") and ap.has_animation("slash"):
+		player_anim = "slash"
 	player_anim = ""
 	if duel.phase == DuelScript.Phase.OPENING and duel.casting:
 		_pose(player, "cast", minf(now - player_anim_start, 500.0) / 1000.0)

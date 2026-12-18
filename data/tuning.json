@@ -37,5 +37,6 @@
   "spell_min_segments": 3,
   "stroke_corner_deg": 50,
   "stroke_min_leg_px": 40,
-  "spell_leg_tolerance_deg": 40
+  "spell_leg_tolerance_deg": 40,
+  "settle_after_impact_ms": 80
 }

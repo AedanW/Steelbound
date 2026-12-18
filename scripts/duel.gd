@@ -7,7 +7,9 @@ signal attack_hit(dir: int)
 signal spell_cast(spell_name: String)
 signal fizzled
 
-enum Phase { PAUSE, STRING, OPENING, BREAK, WON, LOST }
+## SETTLE: a strike was parried early; its swing still plays out to impact
+## before the opening starts.
+enum Phase { PAUSE, STRING, OPENING, BREAK, WON, LOST, SETTLE }
 
 const DIR_NAMES := ["E", "SE", "S", "SW", "W", "NW", "N", "NE"]
 
@@ -28,6 +30,10 @@ var strike_dir := 0
 var windup_start_ms := 0.0
 var impact_ms := 0.0
 var perfects_this_string := 0
+
+# The most recently resolved strike, so its swing can finish on screen.
+var last_dir := 0
+var last_impact_ms := -INF
 
 # Opening / casting
 var casting := false
@@ -119,6 +125,8 @@ func _next_strike(start_ms: float) -> void:
 
 func _resolve_strike(parried: bool, perfect: bool) -> void:
 	strike_resolved.emit(strike_dir, parried, perfect)
+	last_dir = strike_dir
+	last_impact_ms = impact_ms
 	if parried:
 		perfects_this_string += 1 if perfect else 0
 		_add_posture(t("posture_per_perfect") if perfect else t("posture_per_normal"))
@@ -134,8 +142,13 @@ func _resolve_strike(parried: bool, perfect: bool) -> void:
 	if strikes_left > 0:
 		# After a hit the enemy resets before the next strike, so a missed parry
 		# reads as a beat rather than rolling straight into the next swing.
+		# An early parry doesn't cut the swing short: the next strike waits
+		# until this one has landed on the block.
 		var gap := t("gap_between_strikes_ms") if parried else t("hit_recovery_ms")
-		_next_strike(clock_ms + gap)
+		_next_strike(maxf(clock_ms, impact_ms) + gap)
+	elif clock_ms < impact_ms:
+		phase = Phase.SETTLE
+		phase_end_ms = impact_ms + t("settle_after_impact_ms")
 	else:
 		_enter_opening()
 
@@ -178,6 +191,9 @@ func _process(delta: float) -> void:
 		Phase.STRING:
 			if clock_ms > impact_ms + t("parry_late_ms"):
 				_resolve_strike(false, false)
+		Phase.SETTLE:
+			if clock_ms >= phase_end_ms:
+				_enter_opening()
 		Phase.OPENING, Phase.BREAK:
 			if clock_ms >= phase_end_ms:
 				if phase == Phase.OPENING and casting:
