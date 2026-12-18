@@ -84,15 +84,17 @@ func _run() -> void:
 			if d.qte_seq[j] == d.qte_seq[j - 1] or d.qte_seq[j] == (d.qte_seq[j - 1] + 4) % 8:
 				clean = false
 	_check(clean, "prompt is 3-4 arrows, no repeats or reversals")
-	# Following the prompt: each flick hits for 3, the last lands the finisher
+	# All or nothing: the enemy blocks each prompt flick; finishing breaks through for posture
 	_open()
 	_set_qte([UP, RIGHT, DL])
 	hp = d.enemy_hp
+	var blocks := [0]
+	d.attack_blocked.connect(func(_dir): blocks[0] += 1)
 	_stroke(C, [UP])
 	_stroke(C, [Vector2(110, 0), Vector2(45, -45)])  # a slightly bent flick still reads
-	_check(d.enemy_hp == hp - 6 and d.phase == d.Phase.OPENING and d.qte_pos == 2, "prompt flicks hit for 3 each, opening continues")
+	_check(d.enemy_hp == hp and d.posture == 0 and blocks[0] == 2 and d.phase == d.Phase.OPENING and d.qte_pos == 2, "prompt flicks are blocked: no damage or posture yet")
 	_stroke(C, [DL])
-	_check(d.enemy_hp == hp - 9 - 8 and d.phase == d.Phase.PAUSE, "finishing the prompt: +8 finisher, opening ends (hp %s -> %s)" % [hp, d.enemy_hp])
+	_check(d.enemy_hp == hp and d.posture == d.t("qte_finisher_posture") and d.phase == d.Phase.PAUSE, "finishing the prompt: +%d posture, opening ends" % d.posture)
 	# A wrong flick ends the opening with no damage
 	_open()
 	_set_qte([UP, RIGHT, DL])
@@ -105,7 +107,7 @@ func _run() -> void:
 	hp = d.enemy_hp
 	_stroke(C, [LEFT])
 	_stroke(C, [UR, DR, UR])
-	_check(d.enemy_hp == hp - 11, "flick then Bolt (hp %s -> %s)" % [hp, d.enemy_hp])
+	_check(d.enemy_hp == hp - 8, "blocked flick then Bolt (hp %s -> %s)" % [hp, d.enemy_hp])
 	# During a posture break: combos and spells work and the break keeps going
 	_open()
 	d.phase = d.Phase.BREAK

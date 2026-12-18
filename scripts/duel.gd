@@ -4,6 +4,7 @@ extends Node2D
 
 signal strike_resolved(dir: int, parried: bool, perfect: bool)
 signal attack_hit(dir: int)
+signal attack_blocked(dir: int)  # a prompt flick the enemy blocks
 signal spell_cast(spell_name: String)
 signal fizzled
 signal exploded
@@ -495,8 +496,9 @@ func _weapon_hit(dir: int) -> void:
 			return
 
 
-## A flick during an opening's prompt. The right direction is a hit and
-## moves on; the last one lands a finisher. A wrong flick ends the opening.
+## A flick during an opening's prompt. All or nothing: the enemy blocks each
+## correct flick, and only finishing the whole prompt breaks through for a
+## chunk of posture. A wrong flick ends the opening with nothing.
 func _qte_step(dir: int) -> void:
 	if qte_pos >= qte_seq.size():
 		return
@@ -505,23 +507,19 @@ func _qte_step(dir: int) -> void:
 		_enter_pause(t("after_opening_pause_ms"))
 		return
 	qte_pos += 1
-	_damage_enemy(t("opening_hit_damage"))
-	attack_hit.emit(dir)
-	if phase != Phase.OPENING:
-		return
-	_add_posture(t("opening_hit_posture"))
-	if phase != Phase.OPENING:
-		return
 	if qte_pos < qte_seq.size():
-		_flash(Color(1, 1, 1), "-%d" % int(t("opening_hit_damage")))
+		attack_blocked.emit(dir)
+		add_fx("spark", 180)
+		add_fx("shield", t("qte_shield_ms"))
 		return
-	_damage_enemy(t("qte_finisher_damage"))
-	if phase != Phase.OPENING:
-		return
-	_add_posture(t("qte_finisher_posture"))
-	_flash(Color(1, 0.85, 0.4), "Combo!")
-	add_fx("slash_x", 320)
 	attack_hit.emit(dir)
+	add_fx("slash_x", 320)
+	if t("qte_finisher_damage") > 0.0:
+		_damage_enemy(t("qte_finisher_damage"))
+		if phase != Phase.OPENING:
+			return
+	_flash(Color(1, 0.85, 0.4), "Guard broken!")
+	_add_posture(t("qte_finisher_posture"))
 	if phase == Phase.OPENING:
 		_enter_pause(t("after_opening_pause_ms"))
 
@@ -809,6 +807,21 @@ func _draw_effects(enemy_at: Vector2, _font: Font) -> void:
 		var k := clampf((clock_ms - e["t0"]) / e["dur"], 0.0, 1.0)  # 0 → 1 over its life
 		var fade := 1.0 - k
 		match e["fx"]:
+			"shield":
+				# Blocked prompt hit: a shield pops over the enemy's head and fades.
+				var sc := 1.0 + 0.35 * (1.0 - ease(minf(k * 4.0, 1.0), 0.4))
+				var c := enemy_at + Vector2(0, -112)
+				var w := 30.0 * sc
+				var h := 36.0 * sc
+				var pts := PackedVector2Array([
+					c + Vector2(-w, -h), c + Vector2(w, -h), c + Vector2(w, h * 0.1),
+					c + Vector2(w * 0.55, h * 0.65), c + Vector2(0, h),
+					c + Vector2(-w * 0.55, h * 0.65), c + Vector2(-w, h * 0.1)])
+				draw_colored_polygon(pts, Color(0.55, 0.7, 0.9, 0.55 * fade))
+				var outline := pts.duplicate()
+				outline.append(pts[0])
+				draw_polyline(outline, Color(0.92, 0.96, 1.0, fade), 4.0, true)
+				draw_line(c + Vector2(0, -h * 0.7), c + Vector2(0, h * 0.7), Color(0.92, 0.96, 1.0, 0.8 * fade), 3.0, true)
 			"bolt":
 				# Jagged lightning from above into the enemy, flickering
 				var top := enemy_at + Vector2(-40, -420)

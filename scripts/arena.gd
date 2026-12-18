@@ -17,6 +17,9 @@ var player_pose_until := -1.0
 var player_pose_dir := Vector3.ZERO
 var player_flinch_until := -1.0
 var enemy_flinch_until := -1.0
+var enemy_block_until := -1.0
+var enemy_block_start := -1.0
+var enemy_block_dir := 0
 
 # Rigged models (optional). Tests can set models_override before _ready.
 var models_cfg: Dictionary = {}
@@ -39,6 +42,7 @@ func _ready() -> void:
 	duel.has_3d = true
 	duel.strike_resolved.connect(_on_strike_resolved)
 	duel.attack_hit.connect(_on_attack_hit)
+	duel.attack_blocked.connect(_on_attack_blocked)
 	duel.spell_cast.connect(_on_spell_cast)
 
 
@@ -214,6 +218,9 @@ func _process(delta: float) -> void:
 			enemy_rate = 60.0
 	elif duel.phase == Ph.BREAK:
 		target = Vector3(0.6, -0.8, 0.3)
+	elif now < enemy_block_until:
+		target = (_dir_world(enemy_block_dir) * 0.9 + Vector3(0, 0.2, 0.7)).normalized()
+		enemy_rate = 60.0
 	_aim(enemy, target, delta, enemy_rate)
 
 	# Enemy lean: stagger back on break, small recoil on hits
@@ -271,10 +278,23 @@ func _on_strike_resolved(dir: int, parried: bool, _perfect: bool) -> void:
 
 
 func _on_attack_hit(dir: int) -> void:
+	enemy_flinch_until = duel.clock_ms + 120
+	_player_swing(dir)
+
+
+## The enemy covers the side the player's blade comes from: the flick's
+## opposite (a downward flick is an overhead chop, blocked high).
+func _on_attack_blocked(dir: int) -> void:
+	enemy_block_dir = (dir + 4) % 8
+	enemy_block_start = duel.clock_ms
+	enemy_block_until = duel.clock_ms + c("enemy_block_ms")
+	_player_swing(dir)
+
+
+func _player_swing(dir: int) -> void:
 	var now: float = duel.clock_ms
 	player_pose_dir = (_dir_world(dir) + Vector3(0, 0, -1.2)).normalized()
 	player_pose_until = now + c("player_attack_pose_ms")
-	enemy_flinch_until = now + 120
 	# A flick swings the blade from the opposite side of the screen. The
 	# player's strike_* clips are named from the opponent's view (mirrored
 	# left-right from behind), so opposite-then-mirror works out to (8 - dir) % 8.
@@ -408,6 +428,12 @@ func _drive_enemy_model(now: float) -> void:
 		var ap2: AnimationPlayer = enemy["anim"]
 		if ap2.has_animation(strike) and into <= ap2.get_animation(strike).length:
 			_pose(enemy, strike, into)
+			return
+	if now < enemy_block_until:
+		var bclip := "block_" + str(DuelScript.DIR_NAMES[enemy_block_dir])
+		if eap.has_animation(bclip):
+			# Snap to the block and hold its end pose until the block is over.
+			_pose(enemy, bclip, minf((now - enemy_block_start) / 1000.0, eap.get_animation(bclip).length))
 			return
 	if now < enemy_flinch_until:
 		_pose(enemy, "hit_react", (now - (enemy_flinch_until - 150.0)) / 1000.0)

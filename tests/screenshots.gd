@@ -36,6 +36,7 @@ func _init() -> void:
 		["swing_E", 1, 0, 540, false],
 		["opening", 2, 0, -1, false],
 		["opening_cast", 2, 0, -1, false],
+		["opening_block", 2, 0, -1, false],
 		["break", 3, 0, -1, false],
 	]
 
@@ -47,13 +48,16 @@ func _process(_delta: float) -> bool:
 	if i >= shots.size():
 		return true
 	var s: Array = shots[i]
+	duel.set_process(false)  # the scene re-enables it on ready; keep the clock ours
 	duel.phase = s[1]
 	duel.show_guide = s[4]
 	duel.casting = s[0] == "opening_cast"
 	duel.cast_input = ["NE", "SE"] if duel.casting else []
 	duel.combo_input = ["N", "E"] if s[0] == "break" else []
 	duel.qte_seq = [6, 0, 3, 5]
-	duel.qte_pos = 1 if s[0] == "opening" else 0
+	duel.qte_pos = 1 if s[0] == "opening" or s[0] == "opening_block" else 0
+	if s[0] == "opening_block" and f == 33:
+		duel._qte_step(0)
 	duel.opening_start_ms = duel.clock_ms - 600
 	duel.touch_active = duel.casting
 	duel.stroke = PackedVector2Array([Vector2(560, 470), Vector2(650, 380), Vector2(740, 470)]) if duel.casting else PackedVector2Array()
