@@ -1,0 +1,33 @@
+{
+  "_note": "Playable races for the recruit draft. 'classes' are the weapon classes this race leans toward (weapons.json); 'names' feed recruit names. Race mechanics are tuned in tuning.json (human_*, elf_*, dwarf_*, orc_*). age is the starting age range.",
+  "races": {
+    "human": {
+      "name": "Human",
+      "ability": "Combo bar: combo inputs fill it; spend it to empower the next combo (full bar fires twice).",
+      "classes": ["sword", "spear", "axe"],
+      "age": [22, 30],
+      "names": ["Aldo", "Brenna", "Cass", "Doran", "Edda", "Fenn", "Gilda", "Hollis", "Isolde", "Jory"]
+    },
+    "elf": {
+      "name": "Elf",
+      "ability": "Weave: a spell plus a combo with each weapon fills three slots; full slots unlock a flurry.",
+      "classes": ["dagger", "spear", "sword"],
+      "age": [40, 60],
+      "names": ["Aelith", "Caerwyn", "Ithrel", "Lirien", "Sylvar", "Thalan", "Vaelis", "Ysolde"]
+    },
+    "dwarf": {
+      "name": "Dwarf",
+      "ability": "Second wind: perfect parries fill it; full, the next hit heals instead. Ability: a burst of posture damage.",
+      "classes": ["axe", "sword"],
+      "age": [35, 50],
+      "names": ["Bofrin", "Dagna", "Grimma", "Hurl", "Kelda", "Orsk", "Thrain", "Yrsa"]
+    },
+    "orc": {
+      "name": "Orc",
+      "ability": "Rage: builds from attacks and hits taken, toughens you, then snaps into berserk. Ability: straight to berserk.",
+      "classes": ["axe", "spear"],
+      "age": [18, 26],
+      "names": ["Ashka", "Brug", "Durza", "Ghor", "Krull", "Mogra", "Ruk", "Uzga"]
+    }
+  }
+}

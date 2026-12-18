@@ -13,19 +13,53 @@ signal exploded
 ## Run mode: a duel launched from the map ended (tap after WON or LOST).
 signal duel_finished(won: bool, player_hp: float)
 signal map_requested
+## The player's weapons changed (a run kit or back to the practice loadout).
+signal loadout_changed
 
 ## SETTLE: a strike was parried early; its swing still plays out to impact
 ## before the opening starts.
 ## MENU: picking an enemy before a duel.
-enum Phase { PAUSE, STRING, OPENING, BREAK, WON, LOST, SETTLE, MENU }
+## FLURRY: the elf's streaming quick-time chain.
+enum Phase { PAUSE, STRING, OPENING, BREAK, WON, LOST, SETTLE, MENU, FLURRY }
 
 const DIR_NAMES := ["E", "SE", "S", "SW", "W", "NW", "N", "NE"]
 
 var tuning: Dictionary = {}
-var spells: Array = []
+var spells: Array = []  # the spells usable this duel
+var all_spells: Array = []
 var enemies: Array = []
+var modifiers: Dictionary = {}  # enemies.json modifiers (elite, warded, ...)
 var enemy_def: Dictionary = {}  # the chosen enemy; its "tuning" overrides tuning.json
 var run_mode := false  # this duel was started from the map; ending it returns there
+var practice_weapons: Array = []
+
+# The hero's kit in a run duel (run.gd duel_kit()); empty in practice duels.
+var kit: Dictionary = {}
+var charges := 0.0
+var ward_hits := 0
+var enchant_hits := 0
+var enchant_debuff := ""
+var perfect_streak := 0
+var hits_this_string := 0
+var shrug_used := false
+var hit_hist: Array = []  # last flick directions in this opening or break
+var chain_count := 0  # dagger flow: combos finished in this break
+var last_finisher_ms := -INF
+var armour_mult := 1.0  # enemy armour: weapon damage multiplier until stripped
+var feint_at_ms := -1.0
+var feint_dir := 0
+var stats := {"spells": 0, "hits": 0}  # how the player fought, for nemesis adaptations
+var ability_used := false
+# Elf: weave slots and the flurry
+var elf_slots: Dictionary = {}
+var elf_last := ""
+var flurry_dir := 0
+var flurry_count := 0
+# Dwarf: second wind
+var dwarf_wind := 0.0
+# Orc: rage and berserk
+var rage := 0.0
+var berserk_until := -1.0
 
 # Weapons: two slots (data/weapons.json "loadout"); combos are the current one's.
 var weapons: Array = []
@@ -102,15 +136,19 @@ var read_col := Color.WHITE
 
 func _ready() -> void:
 	tuning = _load_json("res://data/tuning.json")
-	spells = _load_json("res://data/spells.json").get("spells", [])
-	enemies = _load_json("res://data/enemies.json").get("enemies", [])
+	all_spells = _load_json("res://data/spells.json").get("spells", [])
+	spells = all_spells
+	var edata := _load_json("res://data/enemies.json")
+	enemies = edata.get("enemies", [])
+	modifiers = edata.get("modifiers", {})
 	if not enemies.is_empty():
 		enemy_def = enemies[0]
 	var wdata := _load_json("res://data/weapons.json")
 	for id in wdata.get("loadout", []):
 		for wpn in wdata.get("weapons", []):
 			if wpn["id"] == id:
-				weapons.append(wpn)
+				practice_weapons.append(wpn)
+	weapons = practice_weapons
 	show_guide = bool(tuning.get("show_guide", true))
 	# Written by the web build workflow; absent when running locally.
 	if FileAccess.file_exists("res://data/build.json"):
@@ -129,9 +167,35 @@ func _load_json(path: String) -> Dictionary:
 
 func t(key: String) -> float:
 	var et: Dictionary = enemy_def.get("tuning", {})
-	if et.has(key):
-		return float(et[key])
-	return float(tuning.get(key, 0))
+	var v := float(et[key]) if et.has(key) else float(tuning.get(key, 0))
+	# The hero's stats and ailments nudge player-side numbers (run duels only).
+	return v + float(kit.get("tuning_add", {}).get(key, 0.0))
+
+
+## The player's maximum health: the hero's in a run, tuning.json in practice.
+func pmax() -> float:
+	return float(kit.get("max_hp", t("player_max_health")))
+
+
+## A trait the player has now: techniques, armour, or the current weapon's.
+func _has(id: String) -> bool:
+	return id in kit.get("traits", []) or id in weapon().get("traits", [])
+
+
+func _tv(id: String) -> float:
+	return float(kit.get("trait_values", {}).get(id, 0.0))
+
+
+func _flag(key: String, dflt = null):
+	return enemy_def.get("flags", {}).get(key, dflt)
+
+
+func _charges_on() -> bool:
+	return not kit.is_empty()
+
+
+func _max_charges() -> float:
+	return t("spell_charges_max") + float(kit.get("extra_charges", 0))
 
 
 ## A number from the current weapon, falling back to tuning.json.
@@ -148,13 +212,34 @@ func _other_weapon() -> Dictionary:
 	return weapons[(weapon_idx + 1) % weapons.size()] if weapons.size() > 1 else {}
 
 
+func _race() -> String:
+	return str(kit.get("race", tuning.get("player_race", "human")))
+
+
 func _is_human() -> bool:
-	return str(tuning.get("player_race", "")) == "human"
+	return _race() == "human"
 
 
 func _reset() -> void:
-	player_hp = t("player_max_health")
+	player_hp = pmax()
 	enemy_hp = t("enemy_max_health")
+	charges = t("spell_charges_start")
+	ward_hits = 0
+	enchant_hits = 0
+	perfect_streak = 0
+	shrug_used = false
+	hit_hist.clear()
+	chain_count = 0
+	last_finisher_ms = -INF
+	armour_mult = float(_flag("armour", 1.0))
+	feint_at_ms = -1.0
+	stats = {"spells": 0, "hits": 0}
+	ability_used = false
+	elf_slots = {}
+	elf_last = ""
+	dwarf_wind = 0.0
+	rage = 0.0
+	berserk_until = -1.0
 	posture = 0.0
 	casting = false
 	cast_input.clear()
@@ -176,14 +261,61 @@ func show_menu() -> void:
 	casting = false
 
 
-## A duel on a map road: that enemy, starting at the health the run carries.
-func start_run_duel(enemy_id: String, hp: float) -> void:
-	for i in enemies.size():
-		if enemies[i]["id"] == enemy_id:
-			choose_enemy(i)
-			break
-	player_hp = clampf(hp, 1.0, t("player_max_health"))
+## A duel on a map road. spec: an enemy id, or {base, name, title, rank, mods,
+## health_mult} (run.gd). The hero's kit replaces the practice loadout.
+func start_run_duel(spec, hp: float, hero_kit: Dictionary = {}) -> void:
+	if spec is String:
+		spec = {"base": spec}
+	_apply_kit(hero_kit)
+	_begin(build_enemy(spec))
+	player_hp = clampf(hp, 1.0, pmax())
 	run_mode = true
+
+
+## An enemy def from its base plus modifiers (elite, target, adaptations).
+func build_enemy(spec: Dictionary) -> Dictionary:
+	var def: Dictionary = {}
+	for e in enemies:
+		if e["id"] == spec.get("base", ""):
+			def = e.duplicate(true)
+	if def.is_empty() and not enemies.is_empty():
+		def = enemies[0].duplicate(true)
+	var tun: Dictionary = def.get("tuning", {})
+	var flags: Dictionary = def.get("flags", {})
+	var hm := float(spec.get("health_mult", 1.0))
+	var tags := []
+	for m in spec.get("mods", []):
+		var md: Dictionary = modifiers.get(m, {})
+		tun.merge(md.get("tuning", {}), true)
+		flags.merge(md.get("flags", {}), true)
+		hm *= float(md.get("health_mult", 1.0))
+		if m != "target" and m != "elite":
+			tags.append(md.get("name", m))
+		elif m == "elite":
+			tags.append("elite")
+	var base_hp := float(tun.get("enemy_max_health", tuning.get("enemy_max_health", 100)))
+	tun["enemy_max_health"] = round(base_hp * hm)
+	def["tuning"] = tun
+	def["flags"] = flags
+	if str(spec.get("name", "")) != "":
+		def["name"] = "%s %s" % [spec["name"], spec.get("title", "")]
+	if int(spec.get("rank", 0)) > 0:
+		tags.push_front("rank %d nemesis" % int(spec["rank"]))
+	def["tags"] = tags
+	return def
+
+
+func _apply_kit(k: Dictionary) -> void:
+	kit = k
+	weapons = k.get("weapons", []) if not k.get("weapons", []).is_empty() else practice_weapons
+	spells = all_spells.filter(func(s): return s["name"] in k["spells"]) if k.has("spells") else all_spells
+	weapon_idx = 0
+	loadout_changed.emit()
+
+
+## How the player fought, read by the run after the duel.
+func result() -> Dictionary:
+	return {"won": phase == Phase.WON, "hp": player_hp, "spells": stats["spells"], "hits": stats["hits"], "ability_used": ability_used}
 
 
 ## Tap after a win or loss: back to the map in run mode, else the menu.
@@ -201,7 +333,13 @@ func _after_result() -> void:
 func choose_enemy(i: int) -> void:
 	if i < 0 or i >= enemies.size():
 		return
-	enemy_def = enemies[i]
+	if not kit.is_empty() or weapons != practice_weapons:
+		_apply_kit({})
+	_begin(enemies[i])
+
+
+func _begin(def: Dictionary) -> void:
+	enemy_def = def
 	enemy_chosen.emit(enemy_def)
 	_reset()
 
@@ -221,6 +359,7 @@ func _start_string() -> void:
 	strikes_left = randi_range(int(t("string_min_strikes")), int(t("string_max_strikes")))
 	perfects_this_string = 0
 	missed_this_string = false
+	hits_this_string = 0
 	_next_strike(clock_ms)
 
 
@@ -235,6 +374,13 @@ func _next_strike(start_ms: float) -> void:
 		windup += t("delay_ms")
 	windup_start_ms = start_ms
 	impact_ms = start_ms + windup
+	# Elite feints: the wind-up switches to another direction partway through.
+	feint_at_ms = -1.0
+	if randf() < float(_flag("feint_chance", 0.0)):
+		feint_at_ms = start_ms + windup * t("feint_switch_frac")
+		feint_dir = (strike_dir + [2, 6, 3, 5][randi() % 4]) % 8
+		if int(t("enemy_directions")) == 4:
+			feint_dir = (strike_dir + 2) % 8
 
 
 func _resolve_strike(parried: bool, perfect: bool) -> void:
@@ -246,11 +392,12 @@ func _resolve_strike(parried: bool, perfect: bool) -> void:
 		_add_posture(t("posture_per_perfect") if perfect else t("posture_per_normal"))
 		_flash(Color(1, 0.9, 0.4) if perfect else Color(0.6, 0.8, 1.0), "PERFECT" if perfect else "Parry")
 		add_fx("spark_perfect" if perfect else "spark", 220)
+		_on_parried(perfect)
+		if phase == Phase.WON:
+			return
 	else:
 		missed_this_string = true
-		player_hp -= t("damage_taken_per_hit")
-		_flash(Color(1, 0.2, 0.2), "Hit!")
-		if player_hp <= 0:
+		if _take_hit(t("damage_taken_per_hit")):
 			phase = Phase.LOST
 			return
 	if phase == Phase.BREAK:
@@ -283,9 +430,14 @@ func _enter_opening() -> void:
 	phase = Phase.OPENING
 	opening_start_ms = clock_ms
 	var length := t("opening_base_ms") + perfects_this_string * t("opening_per_perfect_ms")
-	phase_end_ms = clock_ms + minf(length, t("opening_max_ms"))
+	var extra := 0.0
+	for id in ["long_openings", "light_step"]:
+		if _has(id):
+			extra += _tv(id)
+	phase_end_ms = clock_ms + minf(length, t("opening_max_ms")) + extra
 	casting = false
 	cast_input.clear()
+	hit_hist.clear()
 	_roll_qte()
 
 
@@ -308,23 +460,96 @@ func _enter_break() -> void:
 	phase_end_ms = clock_ms + t("break_ms")
 	posture = 0.0
 	combo_input.clear()
+	hit_hist.clear()
+	chain_count = 0
 	_flash(Color(1, 0.6, 0.1), "POSTURE BREAK")
 
 
-func _add_posture(amount: float) -> void:
+## kind "weapon" scales with Physique; spells and others don't.
+func _add_posture(amount: float, kind := "") -> void:
 	if phase == Phase.BREAK:
 		return  # already broken; don't restart the break timer
+	if kind == "weapon":
+		amount *= float(kit.get("posture_mult", 1.0))
 	if _shocked():
 		amount *= t("shock_posture_mult")
 	posture += amount
 	if posture >= t("posture_max"):
-		_enter_break()
+		if phase == Phase.FLURRY:
+			posture = t("posture_max")  # the break waits for the flurry to end
+		else:
+			_enter_break()
 
 
-func _damage_enemy(amount: float) -> void:
+## kind: "weapon" (Physique, enemy armour, berserk, rage), "spell" (Magic,
+## wards) or "" (burn, explosions, ripostes).
+func _damage_enemy(amount: float, kind := "") -> void:
+	if phase == Phase.WON or phase == Phase.LOST:
+		return
+	if kind == "weapon":
+		amount *= float(kit.get("weapon_mult", 1.0)) * armour_mult * _orc_dealt_mult()
+		stats["hits"] += 1
+		if _race() == "orc":
+			_gain_rage(t("orc_rage_per_attack"))
+	elif kind == "spell":
+		if _flag("ward", false):
+			_flash(Color(0.7, 0.9, 0.7), "Warded")
+			return
+		amount *= float(kit.get("spell_mult", 1.0))
 	enemy_hp -= amount
 	if enemy_hp <= 0:
 		phase = Phase.WON
+
+
+## A strike that got through. Returns true if it killed the player.
+func _take_hit(dmg: float) -> bool:
+	hits_this_string += 1
+	perfect_streak = 0
+	if _race() == "elf":
+		elf_slots = {}
+	if ward_hits > 0:
+		ward_hits -= 1
+		add_fx("shield", 400)
+		_flash(Color(0.6, 0.8, 1.0), "Ward holds")
+		return false
+	if _has("shrug") and not shrug_used:
+		shrug_used = true
+		_flash(Color(0.8, 0.8, 0.9), "Shrugged off")
+		return false
+	if _has("iron_skin") and hits_this_string == 1:
+		dmg *= _tv("iron_skin")
+	match _race():
+		"orc":
+			dmg *= _orc_taken_mult()
+			_gain_rage(t("orc_rage_per_hit_taken"))
+		"dwarf":
+			if dwarf_wind >= t("dwarf_wind_max"):
+				dwarf_wind = 0.0
+				player_hp = minf(player_hp + dmg, pmax())
+				_flash(Color(0.4, 1.0, 0.6), "Second wind!")
+				return false
+	player_hp -= dmg
+	_flash(Color(1, 0.2, 0.2), "Hit!")
+	return player_hp <= 0
+
+
+## Perfect-parry rewards: charges, healing, riposte, second wind.
+func _on_parried(perfect: bool) -> void:
+	if not perfect:
+		perfect_streak = 0
+		return
+	perfect_streak += 1
+	charges = minf(charges + t("spell_charge_per_perfect"), _max_charges())
+	var heal := float(kit.get("parry_heal", 0.0)) + (_tv("second_breath") if _has("second_breath") else 0.0)
+	if heal > 0.0:
+		player_hp = minf(player_hp + heal, pmax())
+	if _race() == "dwarf":
+		dwarf_wind = minf(dwarf_wind + t("dwarf_wind_per_perfect"), t("dwarf_wind_max"))
+	if _has("riposte") and perfect_streak >= 3:
+		perfect_streak = 0
+		_damage_enemy(_tv("riposte"))
+		attack_hit.emit(strike_dir)
+		_flash(Color(1, 0.85, 0.4), "Riposte!")
 
 
 # ---------------------------------------------------------------- loop
@@ -335,14 +560,21 @@ func _process(delta: float) -> void:
 		speed *= t("opening_time_scale")  # slow motion while the prompt plays out
 	clock_ms += delta * 1000.0 * speed
 	_tick_debuffs()
+	_tick_race(delta * speed)
 	effects = effects.filter(func(e): return clock_ms < e["t0"] + e["dur"])
 	match phase:
 		Phase.PAUSE:
 			if clock_ms >= phase_end_ms:
 				_start_string()
 		Phase.STRING:
+			if feint_at_ms >= 0.0 and clock_ms >= feint_at_ms:
+				feint_at_ms = -1.0
+				strike_dir = feint_dir
 			if clock_ms > impact_ms + t("parry_late_ms"):
 				_resolve_strike(false, false)
+		Phase.FLURRY:
+			if clock_ms >= phase_end_ms:
+				_end_flurry()
 		Phase.SETTLE:
 			if clock_ms >= phase_end_ms:
 				_end_string()
@@ -547,7 +779,7 @@ func _on_key(code: int) -> void:
 	if code == KEY_TAB or code == KEY_SHIFT:
 		swap_weapon()
 	elif code == KEY_R:
-		spend_bar()
+		use_ability()
 	elif keys.has(code):
 		_on_swipe(keys[code])
 	elif code == KEY_S or code == KEY_SPACE:
@@ -570,8 +802,8 @@ func _on_tap_at(p: Vector2) -> void:
 		show_guide = not show_guide
 	elif _swap_rect().has_point(p):
 		swap_weapon()
-	elif _is_human() and _bar_rect().has_point(p):
-		spend_bar()
+	elif _bar_rect().has_point(p) and phase not in [Phase.WON, Phase.LOST]:
+		use_ability()
 	elif phase == Phase.WON or phase == Phase.LOST:
 		_after_result()
 
@@ -596,6 +828,8 @@ func _on_swipe(dir: int) -> void:
 				_qte_step(dir)
 		Phase.BREAK:
 			_weapon_hit(dir)
+		Phase.FLURRY:
+			_flurry_step(dir)
 
 
 ## Every swipe in an opening or a break is a hit. Swipes that follow a combo's
@@ -604,13 +838,27 @@ func _on_swipe(dir: int) -> void:
 func _weapon_hit(dir: int) -> void:
 	var broken := phase == Phase.BREAK
 	var dmg := w("break_hit_damage") if broken else t("opening_hit_damage")
-	_damage_enemy(dmg)
+	# Move vocabulary: a flip is opposite the last flick, a repeat the same.
+	var prev: int = hit_hist[-1] if hit_hist.size() > 0 else -1
+	var prev2: int = hit_hist[-2] if hit_hist.size() > 1 else -1
+	var flip := prev >= 0 and dir == (prev + 4) % 8
+	if broken and flip:
+		if str(weapon().get("flow", "")) == "flip":
+			dmg *= 1.0 + float(weapon().get("flow_value", 0.0))
+		if _has("flip_bonus"):
+			dmg *= 1.0 + _tv("flip_bonus")
+		if _has("armour_breaker") and prev2 >= 0 and prev2 == prev and armour_mult < 1.0:
+			_strip_armour()
+	hit_hist.append(dir)
+	var before := enemy_hp
+	_damage_enemy(dmg, "weapon")
+	_enchanted_hit()
 	attack_hit.emit(dir)
-	_flash(Color(1, 0.6, 0.1) if broken else Color(1, 1, 1), "-%d" % int(dmg))
+	_flash(Color(1, 0.6, 0.1) if broken else Color(1, 1, 1), "-%d" % int(round(before - enemy_hp)))
 	if not _attack_window():
 		return
 	if not broken:
-		_add_posture(t("opening_hit_posture"))
+		_add_posture(t("opening_hit_posture"), "weapon")
 	if not _attack_window():
 		return
 	combo_input.append(DIR_NAMES[dir])
@@ -625,7 +873,15 @@ func _weapon_hit(dir: int) -> void:
 		var sym: Array = cmb["symbol"]
 		if sym.size() == combo_input.size() and _loop_offset(sym, combo_input) >= 0:
 			var b := _finisher_boost()
-			_apply_effect(cmb["effect"], float(cmb["amount"]) * b["mult"] * b["times"])
+			var amount: float = float(cmb["amount"]) * b["mult"] * b["times"]
+			if str(weapon().get("flow", "")) == "chain" and chain_count > 0:
+				amount *= 1.0 + float(weapon().get("flow_value", 0.0)) * chain_count
+				b["note"] += "  chain x%d" % (chain_count + 1)
+			chain_count += 1
+			if cmb["effect"] == "posture" and _has("heavy_finisher"):
+				amount *= 1.0 + _tv("heavy_finisher")
+			_apply_effect(cmb["effect"], amount, "weapon")
+			_on_finisher()
 			_flash(Color(1, 0.85, 0.4), cmb["name"] + "!" + b["note"])
 			_combo_fx(cmb.get("fx", "slash_x"), b["times"])
 			attack_hit.emit(dir)
@@ -643,6 +899,7 @@ func _qte_step(dir: int) -> void:
 		return
 	if dir != qte_seq[qte_pos]:
 		_flash(Color(0.6, 0.6, 0.7), "Missed")
+		elf_slots = {}
 		_enter_pause(t("after_opening_pause_ms"))
 		return
 	qte_pos += 1
@@ -656,12 +913,16 @@ func _qte_step(dir: int) -> void:
 	var b := _finisher_boost()
 	_combo_fx("slash_x", b["times"])
 	var scale: float = b["mult"] * b["times"]
+	_on_finisher()
 	if w("qte_finisher_damage") > 0.0:
-		_damage_enemy(w("qte_finisher_damage") * scale)
+		_damage_enemy(w("qte_finisher_damage") * scale, "weapon")
 		if phase != Phase.OPENING:
 			return
 	_flash(Color(1, 0.85, 0.4), "Guard broken!" + b["note"])
-	_add_posture(w("qte_finisher_posture") * scale)
+	var post := w("qte_finisher_posture") * scale
+	if _has("heavy_finisher"):
+		post *= 1.0 + _tv("heavy_finisher")
+	_add_posture(post, "weapon")
 	if phase == Phase.OPENING:
 		_enter_pause(t("after_opening_pause_ms"))
 
@@ -677,7 +938,7 @@ func swap_weapon() -> void:
 	weapon_idx = (weapon_idx + 1) % weapons.size()
 	combos = weapon().get("combos", [])
 	combo_input.clear()
-	swap_ready_ms = clock_ms + t("swap_cooldown_ms")
+	swap_ready_ms = clock_ms + t("swap_cooldown_ms") * (_tv("quick_swap") if _has("quick_swap") else 1.0)
 	swap_bonus_armed = true
 	if phase == Phase.OPENING:
 		# Swapping eats into the opening, and the prompt is re-dealt for the new weapon.
@@ -687,10 +948,165 @@ func swap_weapon() -> void:
 	weapon_swapped.emit(weapon().get("id", ""))
 
 
-## Human: every combo input adds to the bar.
+## Human: every combo input adds to the bar. Orc: every attack builds rage.
 func _gain_bar() -> void:
 	if _is_human():
 		human_bar = minf(human_bar + t("human_bar_per_input"), t("human_bar_max"))
+	elif _race() == "orc" and phase == Phase.OPENING:
+		_gain_rage(t("orc_rage_per_attack"))
+
+
+## A weapon finisher landed (prompt or combo): finisher traits, the elf's slot,
+## the spellblade window.
+func _on_finisher() -> void:
+	last_finisher_ms = clock_ms
+	if _has("burning_finisher"):
+		_apply_debuff("burn")
+	_fill_elf_slot("w%d" % weapon_idx)
+
+
+## Flame edge: the next few weapon hits carry its debuff.
+func _enchanted_hit() -> void:
+	if enchant_hits > 0:
+		enchant_hits -= 1
+		_apply_debuff(enchant_debuff)
+
+
+func _strip_armour() -> void:
+	if armour_mult < 1.0:
+		armour_mult = 1.0
+		_flash(Color(1, 0.9, 0.6), "Armour cracked!")
+		add_fx("shatter", 450)
+
+
+# ---------------------------------------------------------------- race abilities
+
+## The race button (bottom right, R on keyboard).
+func use_ability() -> void:
+	if phase in [Phase.MENU, Phase.WON, Phase.LOST]:
+		return
+	match _race():
+		"human":
+			spend_bar()
+		"elf":
+			if _elf_full() and _attack_window():
+				_start_flurry()
+		"dwarf":
+			if not ability_used:
+				ability_used = true
+				_flash(Color(1, 0.75, 0.3), "Stone burst")
+				add_fx("shatter", 450)
+				_add_posture(t("dwarf_burst_posture"))
+		"orc":
+			if not ability_used and bool(kit.get("ability_ready", true)) and berserk_until < clock_ms:
+				ability_used = true
+				rage = t("human_bar_max")
+				_enter_berserk()
+
+
+func _elf_needed() -> Array:
+	var out := ["magic"]
+	for i in mini(weapons.size(), 2):
+		out.append("w%d" % i)
+	return out
+
+
+func _elf_full() -> bool:
+	return _elf_needed().all(func(k): return elf_slots.has(k))
+
+
+func _fill_elf_slot(key: String) -> void:
+	if _race() != "elf" or not (key in _elf_needed()):
+		return
+	elf_slots[key] = true
+	elf_last = key
+	if _elf_full():
+		_flash(Color(0.6, 1.0, 0.8), "Flurry ready")
+
+
+func _start_flurry() -> void:
+	phase = Phase.FLURRY
+	casting = false
+	cast_input.clear()
+	flurry_count = 0
+	elf_slots = {}
+	flurry_dir = randi() % 8
+	phase_end_ms = clock_ms + t("elf_flurry_step_ms")
+	_flash(Color(0.6, 1.0, 0.8), "FLURRY")
+
+
+## Each direction hit lands a strike; the first miss (or a timeout) ends it.
+## Built around the slot filled last: a spell flurry or that weapon's hits.
+func _flurry_step(dir: int) -> void:
+	if dir != flurry_dir:
+		_end_flurry()
+		return
+	flurry_count += 1
+	if elf_last == "magic":
+		_damage_enemy(t("elf_flurry_damage"), "spell")
+	else:
+		var wi := int(elf_last.substr(1)) if elf_last.begins_with("w") else weapon_idx
+		var wd: Dictionary = weapons[wi] if wi < weapons.size() else weapon()
+		_damage_enemy(float(wd.get("break_hit_damage", t("elf_flurry_damage"))), "weapon")
+	_add_posture(t("elf_flurry_posture"))
+	attack_hit.emit(dir)
+	add_fx("spark_perfect", 180)
+	if phase != Phase.FLURRY:
+		return
+	if flurry_count >= int(t("elf_flurry_max")):
+		_end_flurry()
+		return
+	var d := flurry_dir
+	while d == flurry_dir:
+		d = randi() % 8
+	flurry_dir = d
+	phase_end_ms = clock_ms + t("elf_flurry_step_ms")
+
+
+func _end_flurry() -> void:
+	if phase != Phase.FLURRY:
+		return
+	_flash(Color(0.6, 1.0, 0.8), "Flurry x%d" % flurry_count)
+	if posture >= t("posture_max"):
+		_enter_break()
+	else:
+		_enter_pause(t("after_opening_pause_ms"))
+
+
+func _gain_rage(x: float) -> void:
+	if berserk_until >= clock_ms:
+		return
+	rage = minf(rage + x, t("human_bar_max"))
+	if rage >= t("human_bar_max"):
+		_enter_berserk()
+
+
+func _enter_berserk() -> void:
+	berserk_until = clock_ms + t("orc_berserk_ms")
+	_flash(Color(1, 0.3, 0.2), "BERSERK")
+	add_fx("empower", 500)
+
+
+func _orc_dealt_mult() -> float:
+	return t("orc_berserk_dealt_mult") if _race() == "orc" and berserk_until >= clock_ms else 1.0
+
+
+func _orc_taken_mult() -> float:
+	if berserk_until >= clock_ms:
+		return t("orc_berserk_taken_mult")
+	return 1.0 - t("orc_rage_max_reduction") * rage / maxf(t("human_bar_max"), 1.0)
+
+
+## Rage decays, and drains to nothing when berserk ends.
+func _tick_race(dt_s: float) -> void:
+	if _race() != "orc" or phase in [Phase.MENU, Phase.WON, Phase.LOST]:
+		return
+	if berserk_until >= 0.0 and clock_ms > berserk_until:
+		berserk_until = -1.0
+		rage = 0.0
+		_flash(Color(0.8, 0.6, 0.5), "Rage spent")
+	elif berserk_until < 0.0:
+		rage = maxf(0.0, rage - t("orc_rage_decay_per_s") * dt_s)
 
 
 ## Human ability: spend the whole bar; the next combo that lands is stronger
@@ -764,14 +1180,18 @@ func _loop_offset(sym: Array, input: Array) -> int:
 	return -1
 
 
-func _apply_effect(effect: String, amount: float) -> void:
+func _apply_effect(effect: String, amount: float, kind := "") -> void:
 	match effect:
 		"damage":
-			_damage_enemy(amount)
+			_damage_enemy(amount, kind)
 		"posture":
-			_add_posture(amount)
+			_add_posture(amount, kind)
 		"heal":
-			player_hp = minf(player_hp + amount, t("player_max_health"))
+			player_hp = minf(player_hp + amount, pmax())
+		"ward":
+			ward_hits += int(amount)
+		"enchant":
+			enchant_hits = int(amount)
 
 
 func _try_parry(dir: int) -> void:
@@ -806,12 +1226,35 @@ func _cast_step(dir: int) -> void:
 
 
 func _apply_spell(s: Dictionary) -> void:
-	_apply_effect(s["effect"], float(s["amount"]))
-	_flash(Color(0.5, 0.8, 1.0), s["name"])
+	if _charges_on():
+		if charges < 1.0:
+			_flash(Color(0.6, 0.6, 0.7), "No spell charge")
+			casting = false
+			cast_input.clear()
+			return
+		charges -= 1.0
+	stats["spells"] += 1
+	var amount := float(s["amount"])
+	var note := ""
+	if _has("spellblade") and clock_ms - last_finisher_ms <= t("spellblade_window_ms"):
+		amount *= 1.0 + _tv("spellblade")
+		note = "  spellblade"
+	if s["effect"] == "heal" or s["effect"] == "posture":
+		amount *= float(kit.get("spell_mult", 1.0)) if s["effect"] == "heal" else 1.0
+	_apply_effect(s["effect"], amount, "spell")
+	_flash(Color(0.5, 0.8, 1.0), s["name"] + note)
 	add_fx(s.get("fx", ""), 450)
 	spell_cast.emit(s["name"])
-	if s.has("debuff"):
-		_apply_debuff(s["debuff"])
+	if s.get("strips_armour", false):
+		_strip_armour()
+	if s["effect"] == "enchant":
+		enchant_debuff = str(s.get("debuff", ""))
+	elif s.has("debuff"):
+		if _flag("ward", false):
+			pass  # wards stop curses too
+		else:
+			_apply_debuff(s["debuff"])
+	_fill_elf_slot("magic")
 	casting = false
 	cast_input.clear()
 	if phase == Phase.OPENING:
@@ -869,6 +1312,7 @@ func _fizzle(read: Array = []) -> void:
 	_flash(Color(0.5, 0.5, 0.5), "Fizzle")
 	fizzle_read = read
 	message_until_ms = clock_ms + 1500
+	elf_slots = {}
 	fizzled.emit()
 	casting = false
 	cast_input.clear()
@@ -912,9 +1356,9 @@ func _draw() -> void:
 
 	# Bars: enemy top centre, player bottom left (landscape layout)
 	var ebw := size.x * 0.4
-	_bar(Vector2((size.x - ebw) / 2.0, 44), ebw, enemy_hp / t("enemy_max_health"), Color(0.8, 0.3, 0.35), "Enemy", font)
+	_bar(Vector2((size.x - ebw) / 2.0, 44), ebw, enemy_hp / t("enemy_max_health"), Color(0.8, 0.3, 0.35), _enemy_label(), font)
 	_bar(Vector2((size.x - ebw) / 2.0, 88), ebw, posture / t("posture_max"), Color(1, 0.7, 0.2), "Posture", font)
-	_bar(Vector2(48, size.y - 70), size.x * 0.3, player_hp / t("player_max_health"), Color(0.3, 0.8, 0.5), "You", font)
+	_bar(Vector2(48, size.y - 70), size.x * 0.3, player_hp / pmax(), Color(0.3, 0.8, 0.5), _player_label(), font)
 
 	draw_string(font, Vector2(48, size.y - 22), build_label, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1, 1, 1, 0.35))
 
@@ -931,6 +1375,8 @@ func _draw() -> void:
 			info = ("DRAWING  %.1fs" % left) if casting else "OPENING  follow the arrows, or draw a spell  %.1fs" % left
 		Phase.BREAK:
 			info = ("DRAWING  %.1fs" if casting else "BREAK  flick, combo or spell  %.1fs") % ((phase_end_ms - clock_ms) / 1000.0)
+		Phase.FLURRY:
+			info = "FLURRY  follow the arrow  x%d" % flurry_count
 		Phase.WON:
 			info = "Victory. Tap to continue" if run_mode else "Victory. Tap to choose a bounty"
 		Phase.LOST:
@@ -943,6 +1389,8 @@ func _draw() -> void:
 
 	if phase == Phase.OPENING and not casting:
 		_draw_qte(center)
+	if phase == Phase.FLURRY:
+		_draw_flurry(center)
 	if phase != Phase.MENU:
 		_draw_panels(size, font)
 	if _attack_window():
@@ -978,7 +1426,10 @@ func _draw_panels(size: Vector2, font: Font) -> void:
 	var gold := Color(1, 0.8, 0.4)
 	# Spells: usable in openings and breaks
 	var spell_dim := 1.0 if _attack_window() else 0.4
-	draw_string(font, Vector2(30, 34), "SPELLS  draw in one stroke", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(blue, 0.8 * spell_dim))
+	var head := "SPELLS  draw in one stroke"
+	if _charges_on():
+		head = "SPELLS  charges %d / %d" % [int(charges), int(_max_charges())]
+	draw_string(font, Vector2(30, 34), head, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(blue, 0.8 * spell_dim))
 	_draw_move_list(spells, cast_input, casting, casting, 66, 30, 140, 40, 13.0, font, blue, spell_dim)
 	# Weapon: name, style, break combos (usable in breaks)
 	var x := size.x - 360.0
@@ -986,6 +1437,10 @@ func _draw_panels(size: Vector2, font: Font) -> void:
 	var wpn := weapon()
 	draw_string(font, Vector2(x, y), str(wpn.get("name", "")).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 26, gold)
 	draw_string(font, Vector2(x, y + 24), str(wpn.get("style", "")), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1, 1, 1, 0.55))
+	var wtr: Array = wpn.get("traits", [])
+	if not wtr.is_empty():
+		var tn: Dictionary = kit.get("trait_names", {})
+		draw_string(font, Vector2(x, y - 30), "Traits: " + ", ".join(wtr.map(func(id): return tn.get(id, id))), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(gold, 0.8))
 	if swap_bonus_armed:
 		draw_string(font, Vector2(x, y + 46), "First combo after swap +%d%%" % int(round((t("swap_bonus_mult") - 1.0) * 100)), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(gold, 0.9))
 	var combo_dim := 1.0 if phase == Phase.BREAK else 0.4
@@ -1039,6 +1494,7 @@ func _draw_buttons(_size: Vector2, font: Font) -> void:
 		draw_rect(r, Color(1, 1, 1, 0.35 if ready else 0.15), false, 2.0)
 		draw_string(font, r.position + Vector2(0, 24), "SWAP TO", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 14, Color(1, 1, 1, 0.6 if ready else 0.3))
 		draw_string(font, r.position + Vector2(0, 50), str(_other_weapon().get("name", "")), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 20, Color(1, 1, 1, 0.95 if ready else 0.4))
+	_draw_race_button(font)
 	# Human combo bar: fills as a button; tap to spend
 	if _is_human():
 		var b := _bar_rect()
@@ -1061,24 +1517,26 @@ func _draw_buttons(_size: Vector2, font: Font) -> void:
 
 func _menu_card(i: int) -> Rect2:
 	var size := get_viewport_rect().size
-	var gap := 40.0
-	var cw := minf(380.0, (size.x - 80.0 - gap * (enemies.size() - 1)) / maxf(enemies.size(), 1))
-	var ch := 220.0
-	var total := enemies.size() * cw + (enemies.size() - 1) * gap
-	return Rect2(Vector2((size.x - total) / 2.0 + i * (cw + gap), size.y * 0.36), Vector2(cw, ch))
+	var gap := 24.0
+	var per_row := 4
+	var row := i / per_row
+	var in_row := mini(per_row, enemies.size() - row * per_row)
+	var cw := minf(280.0, (size.x - 80.0 - gap * (per_row - 1)) / per_row)
+	var ch := 150.0
+	var total := in_row * cw + (in_row - 1) * gap
+	return Rect2(Vector2((size.x - total) / 2.0 + (i % per_row) * (cw + gap), size.y * 0.22 + row * (ch + gap)), Vector2(cw, ch))
 
 
 func _draw_menu(size: Vector2, font: Font) -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0.04, 0.04, 0.06, 0.82))
-	draw_string(font, Vector2(0, size.y * 0.24), "Choose your bounty", HORIZONTAL_ALIGNMENT_CENTER, size.x, 40)
+	draw_string(font, Vector2(0, size.y * 0.15), "Practice duels", HORIZONTAL_ALIGNMENT_CENTER, size.x, 40)
 	for i in enemies.size():
 		var r := _menu_card(i)
 		var e: Dictionary = enemies[i]
 		draw_rect(r, Color(1, 1, 1, 0.08))
 		draw_rect(r, Color(1, 0.8, 0.4, 0.7), false, 2.0)
-		draw_string(font, r.position + Vector2(0, 62), str(e.get("name", e.get("id", ""))), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 34, Color(1, 0.85, 0.5))
-		draw_multiline_string(font, r.position + Vector2(24, 110), str(e.get("blurb", "")), HORIZONTAL_ALIGNMENT_CENTER, r.size.x - 48, 20, 3, Color(1, 1, 1, 0.75))
-		draw_string(font, r.position + Vector2(0, r.size.y - 24), "Tap to fight", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 18, Color(1, 1, 1, 0.5))
+		draw_string(font, r.position + Vector2(0, 40), str(e.get("name", e.get("id", ""))), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 26, Color(1, 0.85, 0.5))
+		draw_multiline_string(font, r.position + Vector2(16, 76), str(e.get("blurb", "")), HORIZONTAL_ALIGNMENT_CENTER, r.size.x - 32, 17, 3, Color(1, 1, 1, 0.75))
 	var m := _map_button_rect()
 	draw_rect(m, Color(1, 0.8, 0.4, 0.15))
 	draw_rect(m, Color(1, 0.8, 0.4, 0.8), false, 2.0)
@@ -1087,7 +1545,7 @@ func _draw_menu(size: Vector2, font: Font) -> void:
 
 func _map_button_rect() -> Rect2:
 	var size := get_viewport_rect().size
-	return Rect2(Vector2(size.x / 2.0 - 160, size.y * 0.36 + 250), Vector2(320, 60))
+	return Rect2(Vector2(size.x / 2.0 - 160, size.y - 110), Vector2(320, 60))
 
 
 ## The opening's prompt: a row of big arrows over the enemy. Done ones turn
@@ -1227,3 +1685,74 @@ func _draw_debuffs(size: Vector2, enemy_at: Vector2, font: Font) -> void:
 			draw_line(c, c + Vector2(14, -10), Color(0.7, 0.9, 1.0, 0.9), 3.0, true)
 			draw_line(c + Vector2(14, -10), c + Vector2(4, 12), Color(0.7, 0.9, 1.0, 0.9), 3.0, true)
 		draw_string(font, Vector2(x, y), "SHOCK %.1fs" % ((shock_until - clock_ms) / 1000.0), HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(0.6, 0.85, 1.0))
+
+
+# ---------------------------------------------------------------- run HUD
+
+func _enemy_label() -> String:
+	var parts := [str(enemy_def.get("name", "Enemy"))]
+	parts += Array(enemy_def.get("tags", []))
+	if _flag("ward", false) and not ("warded" in parts):
+		parts.append("warded")
+	if armour_mult < 1.0 and not ("armoured" in parts):
+		parts.append("armoured")
+	return "  ·  ".join(parts)
+
+
+func _player_label() -> String:
+	var parts := ["You"]
+	if ward_hits > 0:
+		parts.append("ward %d" % ward_hits)
+	if enchant_hits > 0:
+		parts.append("flame edge %d" % enchant_hits)
+	if perfect_streak > 0 and _has("riposte"):
+		parts.append("riposte %d/3" % perfect_streak)
+	return "  ·  ".join(parts)
+
+
+## Elf flurry: one big arrow to follow, with a ring for the time left.
+func _draw_flurry(center: Vector2) -> void:
+	var c := center + Vector2(0, -20)
+	var frac := clampf((phase_end_ms - clock_ms) / maxf(t("elf_flurry_step_ms"), 1.0), 0.0, 1.0)
+	draw_circle(c, 58.0, Color(0, 0, 0, 0.45))
+	draw_arc(c, 58.0, -PI / 2.0, -PI / 2.0 + TAU * frac, 48, Color(0.6, 1.0, 0.8), 5.0, true)
+	_draw_arrow(c, flurry_dir, 36.0, Color(1, 1, 1), 9.0)
+
+
+## The race button left of Swap, for elves, dwarves and orcs (humans keep the combo bar).
+func _draw_race_button(font: Font) -> void:
+	var race := _race()
+	if race == "human":
+		return
+	var b := _bar_rect()
+	var col := Color(0.6, 1.0, 0.8)
+	var label := ""
+	var value := ""
+	var frac := 0.0
+	var ready := false
+	match race:
+		"elf":
+			col = Color(0.6, 1.0, 0.8)
+			var need := _elf_needed()
+			frac = float(need.filter(func(k): return elf_slots.has(k)).size()) / maxf(need.size(), 1)
+			ready = _elf_full()
+			label = "WEAVE"
+			value = "FLURRY" if ready else " ".join(need.map(func(k): return ("■" if elf_slots.has(k) else "□")))
+		"dwarf":
+			col = Color(1, 0.75, 0.35)
+			frac = dwarf_wind / maxf(t("dwarf_wind_max"), 1.0)
+			label = "WIND %d%%" % int(frac * 100)
+			ready = not ability_used
+			value = "BURST" if ready else "used"
+		"orc":
+			col = Color(1, 0.35, 0.25)
+			frac = rage / maxf(t("human_bar_max"), 1.0)
+			var bers := berserk_until >= clock_ms
+			label = "BERSERK" if bers else "RAGE %d" % int(rage)
+			ready = not ability_used and bool(kit.get("ability_ready", true)) and not bers
+			value = "RAGE!" if ready else ("%.1fs" % ((berserk_until - clock_ms) / 1000.0) if bers else "rest")
+	draw_rect(b, Color(1, 1, 1, 0.06))
+	draw_rect(Rect2(b.position, Vector2(b.size.x * clampf(frac, 0.0, 1.0), b.size.y)), Color(col, 0.35))
+	draw_rect(b, Color(col, 0.85 if ready else 0.35), false, 2.0)
+	draw_string(font, b.position + Vector2(0, 24), label, HORIZONTAL_ALIGNMENT_CENTER, b.size.x, 14, Color(1, 1, 1, 0.7))
+	draw_string(font, b.position + Vector2(0, 50), value, HORIZONTAL_ALIGNMENT_CENTER, b.size.x, 20, Color(1, 1, 1, 0.95 if ready else 0.5))

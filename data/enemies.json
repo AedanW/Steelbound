@@ -1,5 +1,5 @@
 {
-  "_note": "Enemies to pick from at the start. 'tuning' overrides any tuning.json key for that duel. 'model' is the same shape as an entry in models.json.",
+  "_note": "Enemies. 'tuning' overrides tuning.json keys for that duel; 'flags' turn on enemy mechanics coded in duel.gd (ward: spells deal no damage and apply no debuffs; armour: weapon damage multiplier until stripped by Shatter or Can-opener; feint_chance: a strike switches direction mid wind-up). 'teaches' is what beating one as a bounty target can offer (trait ids or spell names). 'modifiers' are layered on for elites, nemesis adaptations and bounty targets. 'coin' scales the coin drop.",
   "enemies": [
     {
       "id": "orc",
@@ -19,7 +19,13 @@
         "delay_chance": 0.05,
         "gap_between_strikes_ms": 240,
         "damage_taken_per_hit": 13
-      }
+      },
+      "flags": {},
+      "teaches": [
+        "iron_skin",
+        "heavy_finisher",
+        "Shatter"
+      ]
     },
     {
       "id": "bandit",
@@ -39,7 +45,13 @@
         "delay_chance": 0.2,
         "gap_between_strikes_ms": 160,
         "damage_taken_per_hit": 8
-      }
+      },
+      "flags": {},
+      "teaches": [
+        "flip_bonus",
+        "quick_swap",
+        "Bolt"
+      ]
     },
     {
       "id": "veteran",
@@ -60,7 +72,164 @@
         "gap_between_strikes_ms": 150,
         "damage_taken_per_hit": 11,
         "posture_max": 130
+      },
+      "flags": {},
+      "teaches": [
+        "riposte",
+        "long_openings",
+        "Ward"
+      ]
+    },
+    {
+      "id": "baiter",
+      "name": "Ashgrin baiter",
+      "blurb": "Holds his swings. Punishes early parries.",
+      "model": {
+        "path": "res://models/bandit.glb",
+        "scale": 1.0,
+        "yaw_deg": 0
+      },
+      "tuning": {
+        "enemy_max_health": 85,
+        "windup_min_ms": 420,
+        "windup_max_ms": 600,
+        "string_min_strikes": 2,
+        "string_max_strikes": 4,
+        "delay_chance": 0.45,
+        "delay_ms": 320,
+        "damage_taken_per_hit": 9
+      },
+      "flags": {},
+      "teaches": [
+        "riposte",
+        "spellblade",
+        "Fireball"
+      ]
+    },
+    {
+      "id": "armoured",
+      "name": "Ironhide brute",
+      "blurb": "Plated. Weapons do half until the armour cracks.",
+      "model": {
+        "path": "res://models/orc.glb",
+        "scale": 1.0,
+        "yaw_deg": 0
+      },
+      "tuning": {
+        "enemy_max_health": 110,
+        "windup_min_ms": 540,
+        "windup_max_ms": 800,
+        "string_min_strikes": 2,
+        "string_max_strikes": 3,
+        "damage_taken_per_hit": 14
+      },
+      "flags": {
+        "armour": 0.5
+      },
+      "teaches": [
+        "armour_breaker",
+        "iron_skin",
+        "Shatter"
+      ]
+    },
+    {
+      "id": "cultist",
+      "name": "Choir cantor",
+      "blurb": "Warded. Spells deal nothing; use steel.",
+      "model": {
+        "path": "res://models/bandit.glb",
+        "scale": 1.0,
+        "yaw_deg": 0
+      },
+      "tuning": {
+        "enemy_max_health": 80,
+        "windup_min_ms": 440,
+        "windup_max_ms": 660,
+        "string_min_strikes": 3,
+        "string_max_strikes": 4,
+        "delay_chance": 0.15,
+        "damage_taken_per_hit": 9
+      },
+      "flags": {
+        "ward": true
+      },
+      "teaches": [
+        "Ward",
+        "Mend",
+        "second_breath"
+      ]
+    },
+    {
+      "id": "mercenary",
+      "name": "Lantern sellsword",
+      "blurb": "A rival guild's blade. Steady and well drilled.",
+      "model": {
+        "path": "res://models/veteran/sword.tscn",
+        "scale": 1.0,
+        "yaw_deg": 0
+      },
+      "tuning": {
+        "enemy_max_health": 100,
+        "windup_min_ms": 430,
+        "windup_max_ms": 650,
+        "string_min_strikes": 3,
+        "string_max_strikes": 4,
+        "delay_chance": 0.2,
+        "damage_taken_per_hit": 10
+      },
+      "flags": {},
+      "teaches": [
+        "long_openings",
+        "quick_swap",
+        "Flame edge"
+      ]
+    }
+  ],
+  "modifiers": {
+    "elite": {
+      "name": "Elite",
+      "health_mult": 1.3,
+      "flags": {
+        "feint_chance": 0.3
+      },
+      "tuning": {}
+    },
+    "target": {
+      "name": "Bounty",
+      "health_mult": 1.2,
+      "flags": {
+        "feint_chance": 0.2
+      },
+      "tuning": {}
+    },
+    "warded": {
+      "name": "warded",
+      "flags": {
+        "ward": true
+      },
+      "tuning": {}
+    },
+    "armoured": {
+      "name": "armoured",
+      "flags": {
+        "armour": 0.5
+      },
+      "tuning": {}
+    },
+    "baiter": {
+      "name": "baits parries",
+      "flags": {},
+      "tuning": {
+        "delay_chance": 0.45
+      }
+    },
+    "relentless": {
+      "name": "relentless",
+      "flags": {},
+      "tuning": {
+        "string_max_strikes": 5,
+        "gap_between_strikes_ms": 140
       }
     }
-  ]
+  }
 }

@@ -14,19 +14,29 @@ Mostly from an iPhone, testing the web build in Safari and asking for changes by
 | Path | What's there |
 | --- | --- |
 | `data/tuning.json` | All timing, damage and posture numbers |
-| `data/spells.json` | Spell symbols (N NE E SE S SW W NW) and effects |
-| `data/weapons.json` | The player's two weapon slots: opening prompt, break hits and break combos per weapon, and which mesh to show in hand |
-| `data/enemies.json` | Enemies on the start menu: name, model and per-enemy overrides of any `tuning.json` key |
+| `data/spells.json` | Spell symbols (N NE E SE S SW W NW), effects (damage, posture, heal, ward, enchant), starters |
+| `data/weapons.json` | Weapon classes (sword, axe, dagger, spear): opening prompt, break hits, break combos, flow rule, mesh in hand; `loadout` is the practice kit |
+| `data/enemies.json` | Enemies: model, tuning overrides, `flags` (ward, armour, feint_chance), what they teach as bounty targets; `modifiers` for elites, targets and nemesis adaptations |
+| `data/races.json` | Playable races for the draft: names, ages, weapon leanings (race mechanics are tuned in `tuning.json`) |
+| `data/traits.json` | Weapon traits, techniques and armour traits (effects coded in `duel.gd`, numbers here) |
+| `data/loot.json` | Rarity, drops, coin, smith costs, shop prices, armour |
+| `data/progression.json` | XP and levels, the four stats, ageing and ailments |
+| `data/factions.json` | Factions, their map owner key, race, alignment; favour and power numbers |
+| `data/world.json` | World turns, fires (bounty board), nemesis names and titles, headline templates |
 | `data/arena.json` | Camera, fighter positions, placeholder animation timing |
 | `data/map.json` | Map traversal: places, roads and their owners, encounter weights per owner |
 | `data/models.json` | The player's rigged GLB (enemy models come from `enemies.json`), plus scale and facing |
 | `models/` | Rigged character GLBs and the animation brief (`models/README.md`) |
 | `scripts/duel.gd` | Combat state machine, input, 2D HUD |
 | `scripts/arena.gd` | 3D arena: camera, primitive mannequins, poses driven by duel state |
-| `scripts/map.gd` | Map overlay (own CanvasLayer over the duel): node graph, road previews, encounter chains; launches duels in the duel's run mode |
+| `scripts/map.gd` | Map overlay (own CanvasLayer over the duel): node graph, road previews, encounter chains (fights, elites, bounty targets, traders, caches, rests); launches duels in the duel's run mode with the hero's kit |
+| `scripts/run.gd` | Run and world state, no drawing: hero, draft, kit for the duel, factions and favour, world turns, fires, nemeses, rewards, smith, trainers, save file (`user://steelbound_save.json`) |
+| `scripts/hub.gd` | Guild hall screen: bounty board, hero, smith, trainers, wall, set out, retire, reset |
+| `scripts/choice.gd` | The shared pick-one panel (drafts, spoils, level-ups, drops, grafts, shops, confirmations) |
 | `scenes/main.tscn` | Main scene |
 | `tests/sim_test.gd` | Headless bot test |
 | `tests/map_test.gd` | Map traversal: previews, chains, duel hand-off, cleared roads, defeat |
+| `tests/run_test.gd` | The skeleton's systems: races, traits, spells, enemy mechanics, world turns, fires, rewards, nemeses, favour, saving, and the hall/map/panel flow |
 | `tests/input_test.gd` | Drives spells (drawn strokes), flicks and combos through simulated touch |
 | `tests/screenshots.gd` | Renders still frames of set poses; add `--fake-models` to test the model loader |
 | `tests/fake_fighter.gd` | Stand-in rigged model with every expected clip |
@@ -52,8 +62,13 @@ godot --headless --import
 godot --headless -s tests/sim_test.gd      # idle bot must lose, perfect bot must win
 godot --headless -s tests/input_test.gd    # spells, flicks and combos through simulated touch
 godot --headless -s tests/map_test.gd      # map traversal and the duel hand-off
+godot --headless -s tests/run_test.gd      # the run, world and hall systems
 xvfb-run -s "-screen 0 1280x720x24" godot --rendering-driver opengl3 --resolution 1280x720 -s tests/screenshots.gd -- /tmp/shots
 godot --headless --export-release "Web" build/web/index.html
 ```
 
-Run the sim test before pushing logic changes. Godot 4.3 and web templates are not preinstalled in a fresh session; download them from the godotengine/godot GitHub releases.
+Run the sim test before pushing logic changes, and the run test for anything in run.gd, hub.gd or the map's run hooks.
+
+## Skeleton (Build 35)
+
+Every system has one small sample (spec: "Skeleton build spec (Dec 18)" in the design doc). New content should go in the data files; new mechanics get a hook in `duel.gd` (traits via `_has(id)`, enemy flags via `_flag(key)`) or `run.gd`. `map.gd` works without a run (the bare map test) and with one (`run != null`). Godot 4.3 and web templates are not preinstalled in a fresh session; download them from the godotengine/godot GitHub releases.

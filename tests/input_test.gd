@@ -72,7 +72,7 @@ func _run() -> void:
 	d.burn_until = -1.0
 	# A 3-corner stroke that isn't a spell fizzles
 	_open()
-	_stroke(C, [UP, DOWN, UP])
+	_stroke(C, [Vector2(-120, 0), Vector2(120, 0), Vector2(-120, 0)])  # W E W: not a spell
 	_check(d.phase == d.Phase.PAUSE and d.message == "Fizzle", "unknown shape fizzles")
 	# Openings deal a random arrow prompt: no repeats or straight reversals
 	var clean := true
@@ -135,7 +135,7 @@ func _run() -> void:
 	var landed: float = d.impact_ms
 	_stroke(C, [Vector2.RIGHT.rotated((d.strike_dir + 4) * PI / 4.0) * 110])
 	var beat: float = d.windup_start_ms - landed
-	_check(d.player_hp == 100 - d.t("damage_taken_per_hit") and d.phase == d.Phase.STRING and absf(beat - d.t("miss_flinch_ms")) < 1, "wrong parry hurts, then %d ms flinch" % beat)
+	_check(d.player_hp == 100 - d.t("damage_taken_per_hit") and d.phase == d.Phase.STRING and absf(beat - d.t("miss_flinch_ms")) < 1, "wrong parry hurts, then %d ms flinch (hp %s, phase %s)" % [beat, d.player_hp, d.phase])
 	# A string with a miss in it ends with no opening
 	d.strikes_left = 0
 	d.clock_ms = d.impact_ms

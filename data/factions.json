@@ -1,0 +1,15 @@
+{
+  "_note": "Factions. 'owner' is the map.json owner key for their roads and places. Favour toward the hero is hidden: alignment base + race_bonus when the hero shares 'race' + deed points. At or above friendly_at, their roads roll from the 'friendly' table. power (0..power_max) grows when ignored and makes their fighters tougher.",
+  "alignment_base": { "good": 20, "neutral": 0, "evil": -30 },
+  "race_bonus": 30,
+  "deed_points": 5,
+  "friendly_at": 20,
+  "power_max": 5,
+  "power_health_per": 0.08,
+  "factions": {
+    "ashgrin":   { "name": "Ashgrin clan",         "type": "Bandits",         "owner": "bandit", "race": "human", "alignment": "evil",    "colour": [0.95, 0.45, 0.3] },
+    "bloodtusk": { "name": "Bloodtusk tribe",      "type": "Clan",            "owner": "orc",    "race": "orc",   "alignment": "neutral", "colour": [0.75, 0.85, 0.3] },
+    "choir":     { "name": "Pale Choir",           "type": "Religious order", "owner": "cult",   "race": "human", "alignment": "evil",    "colour": [0.6, 0.9, 0.55] },
+    "lantern":   { "name": "Iron Lantern company", "type": "Rival guild",     "owner": "rival",  "race": "dwarf", "alignment": "neutral", "colour": [0.85, 0.65, 1.0], "trait": "greedy" }
+  }
+}

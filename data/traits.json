@@ -1,0 +1,19 @@
+{
+  "_note": "Traits. kind: weapon (rolled onto weapons by rarity, can be grafted), technique (passive martial traits a hero carries), armour (comes with an armour piece). The effect of each id is coded in duel.gd; numbers live here in 'value'.",
+  "traits": [
+    { "id": "flip_bonus",       "kind": "weapon",    "name": "Whiplash",       "value": 0.3,  "text": "Flips (a swipe opposite the last) deal +30% in breaks" },
+    { "id": "burning_finisher", "kind": "weapon",    "name": "Ember edge",     "value": 1,    "text": "Finishers set the enemy burning" },
+    { "id": "long_openings",    "kind": "weapon",    "name": "Patient",        "value": 300,  "text": "Openings last 0.3 s longer" },
+    { "id": "quick_swap",       "kind": "weapon",    "name": "Balanced",       "value": 0.5,  "text": "Swap cooldown halved" },
+    { "id": "armour_breaker",   "kind": "weapon",    "name": "Can-opener",     "value": 1,    "text": "A repeat into a flip in a break strips armour" },
+    { "id": "heavy_finisher",   "kind": "weapon",    "name": "Crushing",       "value": 0.25, "text": "Finishers deal +25% posture" },
+
+    { "id": "riposte",          "kind": "technique", "name": "Riposte",        "value": 10,   "text": "Three perfect parries in a row strike back for 10" },
+    { "id": "iron_skin",        "kind": "technique", "name": "Iron skin",      "value": 0.5,  "text": "The first hit of each string is halved" },
+    { "id": "second_breath",    "kind": "technique", "name": "Second breath",  "value": 2,    "text": "Perfect parries heal 2" },
+    { "id": "spellblade",       "kind": "technique", "name": "Spellblade",     "value": 0.5,  "text": "A spell within 1.5 s of a finisher is 50% stronger" },
+
+    { "id": "light_step",       "kind": "armour",    "name": "Light step",     "value": 300,  "text": "Openings last 0.3 s longer" },
+    { "id": "shrug",            "kind": "armour",    "name": "Shrug it off",   "value": 1,    "text": "The first hit of each duel does nothing" }
+  ]
+}

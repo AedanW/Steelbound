@@ -1,0 +1,23 @@
+{
+  "_note": "Levels, stats, ageing and ailments. Each stat point adds its numbers to the hero. tuning_add adds to tuning.json keys for the hero's duels. years_per_hop is sped up for testing (the design says about a month per trip).",
+  "xp_per_win": 10,
+  "xp_elite": 20,
+  "xp_target": 35,
+  "xp_per_level": 30,
+  "base_health": 100,
+  "spell_slots": 2,
+  "spell_slots_per_magic": 0.5,
+  "stats": {
+    "physique":  { "name": "Physique",  "text": "+10% weapon damage, +5% posture damage", "weapon_mult": 0.1, "posture_mult": 0.05 },
+    "magic":     { "name": "Magic",     "text": "+15% spell power, +1 spell charge every 3 points", "spell_mult": 0.15, "charges_per": 3 },
+    "toughness": { "name": "Toughness", "text": "+10 health, perfect parries heal 0.5", "health": 10, "parry_heal": 0.5 },
+    "speed":     { "name": "Speed",     "text": "+0.15 s openings, ages 5% slower", "tuning_add": { "opening_base_ms": 150 }, "ageing_mult": 0.05 }
+  },
+  "years_per_hop": 0.5,
+  "ailment_ages": [8, 14, 20],
+  "ailments": [
+    { "id": "bad_knee",   "name": "Bad knee",   "text": "Perfect parries are 40 ms tighter", "tuning_add": { "perfect_window_ms": -40 } },
+    { "id": "tremor",     "name": "Tremor",     "text": "Spell shapes must be 10° cleaner",  "tuning_add": { "spell_leg_tolerance_deg": -10 } },
+    { "id": "stiff_back", "name": "Stiff back", "text": "Swaps take 0.5 s longer to recover", "tuning_add": { "swap_cooldown_ms": 500 } }
+  ]
+}

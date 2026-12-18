@@ -1,0 +1,25 @@
+{
+  "_note": "Loot, coin, rarity, armour, smith and shop. Rarity index = number of weapon traits (0 common .. 3 legendary).",
+  "rarities": ["Common", "Fine", "Rare", "Legendary"],
+  "drop_rarity_weights": [6, 3, 1, 0.2],
+  "drop_chance": 0.25,
+  "elite_drop_chance": 1.0,
+  "coin_per_win": [6, 12],
+  "elite_coin_mult": 2.5,
+  "target_coin_mult": 4,
+  "cache_coin": [8, 20],
+  "cache_drop_chance": 0.35,
+  "smith_cost": [25, 50, 90],
+  "graft_max_traits": 3,
+  "shop": {
+    "heal_cost": 10,
+    "heal_frac": 0.4,
+    "weapon_cost": 30,
+    "spell_cost": 25
+  },
+  "trainer_cost": 40,
+  "armour": [
+    { "id": "leathers", "name": "Leathers",   "health": 10, "trait": "light_step" },
+    { "id": "mail",     "name": "Heavy mail", "health": 25, "trait": "shrug" }
+  ]
+}

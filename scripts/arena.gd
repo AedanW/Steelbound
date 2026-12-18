@@ -42,6 +42,7 @@ func _ready() -> void:
 	_setup_player_weapons()
 	duel.has_3d = true
 	duel.weapon_swapped.connect(_show_player_weapon)
+	duel.loadout_changed.connect(_setup_player_weapons)
 	duel.enemy_chosen.connect(_on_enemy_chosen)
 	duel.show_menu()
 	duel.strike_resolved.connect(_on_strike_resolved)
@@ -326,6 +327,12 @@ func _on_enemy_chosen(def: Dictionary) -> void:
 ## Gives the player's model every loadout weapon on its weapon bone (copying
 ## the mesh out of the GLB that has it), then shows the current one.
 func _setup_player_weapons() -> void:
+	# Drop meshes copied in for an earlier loadout.
+	for old in player.get("weapon_copies", []):
+		if is_instance_valid(old):
+			old.get_parent().remove_child(old)
+			old.queue_free()
+	player["weapon_copies"] = []
 	player["weapon_meshes"] = {}
 	var model: Node3D = player.get("model")
 	if model == null:
@@ -339,8 +346,9 @@ func _setup_player_weapons() -> void:
 		var node_name: String = m.get("node", "")
 		if node_name == holder.name:
 			for c in holder.get_children():
-				if c is MeshInstance3D:
+				if c is MeshInstance3D and not (c in player["weapon_copies"]):
 					player["weapon_meshes"][wpn["id"]] = c
+					break
 			continue
 		var path: String = m.get("glb", "")
 		if path == "" or not ResourceLoader.exists(path):
@@ -359,6 +367,7 @@ func _setup_player_weapons() -> void:
 			copy.name = node_name
 			holder.add_child(copy)
 			player["weapon_meshes"][wpn["id"]] = copy
+			player["weapon_copies"].append(copy)
 		src.free()
 	_show_player_weapon(duel.weapon().get("id", ""))
 
@@ -367,6 +376,13 @@ func _show_player_weapon(id: String) -> void:
 	var meshes: Dictionary = player.get("weapon_meshes", {})
 	if not meshes.has(id):
 		return
+	# The model's own weapon stays hidden when it isn't in the loadout.
+	var model: Node3D = player.get("model")
+	if model != null:
+		for h in model.find_children("*", "BoneAttachment3D", true, false):
+			for c in h.get_children():
+				if c is MeshInstance3D and not (c in meshes.values()):
+					(c as Node3D).visible = false
 	for k in meshes:
 		(meshes[k] as Node3D).visible = k == id
 

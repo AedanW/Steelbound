@@ -1,5 +1,5 @@
 {
-  "_note": "Directions: N NE E SE S SW W NW. effect: damage or posture; debuff: burn or shock; fx: on-screen effect. Burn + shock on the enemy at once explode. Shatter is set to 100 (a full break) for testing; it was 20.",
+  "_note": "Spells, drawn as one stroke. Directions: N NE E SE S SW W NW. effect: damage, posture, heal, ward (blocks the next N hits) or enchant (the next N weapon hits apply 'debuff'). Burn + shock at once explode. In a run each cast costs a charge (perfect parries earn them). 'starter': can be a recruit's first spell. strips_armour: also cracks an armoured enemy's plates.",
   "spells": [
     {
       "name": "Bolt",
@@ -11,7 +11,8 @@
       "effect": "damage",
       "amount": 8,
       "debuff": "shock",
-      "fx": "bolt"
+      "fx": "bolt",
+      "starter": true
     },
     {
       "name": "Shatter",
@@ -22,7 +23,9 @@
       ],
       "effect": "posture",
       "amount": 100,
-      "fx": "shatter"
+      "fx": "shatter",
+      "starter": true,
+      "strips_armour": true
     },
     {
       "name": "Fireball",
@@ -33,6 +36,42 @@
       ],
       "effect": "damage",
       "amount": 6,
+      "debuff": "burn",
+      "fx": "fireball",
+      "starter": true
+    },
+    {
+      "name": "Mend",
+      "symbol": [
+        "SE",
+        "N",
+        "SW"
+      ],
+      "effect": "heal",
+      "amount": 15,
+      "fx": "empower",
+      "starter": true
+    },
+    {
+      "name": "Ward",
+      "symbol": [
+        "N",
+        "S",
+        "N"
+      ],
+      "effect": "ward",
+      "amount": 1,
+      "fx": "shield"
+    },
+    {
+      "name": "Flame edge",
+      "symbol": [
+        "W",
+        "NE",
+        "S"
+      ],
+      "effect": "enchant",
+      "amount": 3,
       "debuff": "burn",
       "fx": "fireball"
     }

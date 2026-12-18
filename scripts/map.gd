@@ -32,6 +32,10 @@ var step := 0
 var banner := ""  # one line shown over the map (arrivals, defeats)
 
 var duel = null  # set in _ready from the main scene, or by tests
+var run = null  # run and world state (scripts/run.gd); null in the bare map test
+var choice = null  # the shared pick-one panel
+var hub = null  # the guild hall screen
+var headlines: Array = []  # world news shown after a hop
 var build_label := "dev build"
 var press_in_map := false
 var t_ms := 0.0
@@ -46,13 +50,62 @@ func _ready() -> void:
 	at = str(data.get("home", "hall"))
 	if duel == null:
 		duel = get_node_or_null("../../HUD/Duel")
+	if run == null:
+		run = get_node_or_null("../../Run")
+	if choice == null:
+		choice = get_node_or_null("../../ChoiceLayer/Choice")
+	if hub == null:
+		hub = get_node_or_null("../../HallLayer/Hub")
 	if duel != null:
 		max_hp = duel.t("player_max_health")
 		build_label = duel.build_label
 		duel.duel_finished.connect(_on_duel_finished)
 		duel.map_requested.connect(open)
 	hp = max_hp
+	if hub != null:
+		hub.build_label = build_label
+		hub.set_out.connect(open)
+		hub.practice.connect(func(): hub.close(); close())
+	if run != null:
+		bind_run()
+		# Wait until the hall and the choice panel are ready too.
+		_route_start.call_deferred()
+		return
 	open()
+
+
+func _route_start() -> void:
+	if run.hero.is_empty() or at == str(data.get("home", "hall")):
+		show_hall()
+	else:
+		open()
+
+
+## Take position, cleared roads and health from the run (after loading or hiring).
+func bind_run() -> void:
+	at = str(run.world.get("at", data.get("home", "hall")))
+	cleared = run.world["cleared"]
+	if not run.hero.is_empty():
+		max_hp = run.max_hp()
+		hp = clampf(float(run.hero.get("hp", max_hp)), 1.0, max_hp)
+		if float(run.hero.get("hp", -1)) <= 0.0:
+			hp = max_hp
+
+
+func _sync() -> void:
+	if run != null and not run.hero.is_empty():
+		run.hero["hp"] = hp
+		run.world["at"] = at
+		run.save_game()
+
+
+## The guild hall screen over the map.
+func show_hall() -> void:
+	visible = false
+	if duel != null:
+		duel.show_menu()  # no duel runs behind the hall
+	if hub != null:
+		hub.open()
 
 
 func _load_json(path: String) -> Dictionary:
@@ -73,6 +126,10 @@ func _process(delta: float) -> void:
 # ---------------------------------------------------------------- state
 
 func open() -> void:
+	if hub != null:
+		hub.close()
+	if run != null and not run.hero.is_empty() and mode != Mode.CHAIN:
+		bind_run()
 	visible = true
 	if mode == Mode.HIDDEN:
 		mode = Mode.MAP
@@ -113,7 +170,16 @@ func road_between(a: String, b: String) -> Dictionary:
 
 ## Who the road's encounters roll from: its owner, or "cleared" while it's safe.
 func road_owner(r: Dictionary) -> String:
-	return "cleared" if int(cleared.get(road_key(r), 0)) > 0 else str(r["owner"])
+	if int(cleared.get(road_key(r), 0)) > 0:
+		return "cleared"
+	if run == null:
+		return str(r["owner"])
+	var o: String = run.road_base_owner(r)
+	return "friendly" if run.is_friendly(run.faction_of_owner(o)) else o
+
+
+func place_owner(id: String) -> String:
+	return run.place_owner(id) if run != null else str(places[id]["owner"])
 
 
 func _pick(weights: Dictionary) -> String:
@@ -137,18 +203,40 @@ func roll_chain(r: Dictionary) -> Array:
 		enemy_w[e[0]] = e[1]
 	for i in n:
 		var type := _pick(o.get("encounters", {"quiet": 1}))
-		if type == "duel" and enemy_w.is_empty():
+		if (type == "duel" or type == "elite") and enemy_w.is_empty():
 			type = "quiet"
 		var e := {"type": type, "done": false, "enemy": "", "text": ""}
 		match type:
-			"duel":
+			"duel", "elite":
 				e["enemy"] = _pick(enemy_w)
+				var fac := str(o.get("faction", ""))
+				if run != null:
+					e["spec"] = run.make_spec(e["enemy"], fac, type == "elite")
+					e["spec"]["health_mult"] = run.spec_health_mult(e["spec"])
+				elif type == "elite":
+					e["spec"] = {"base": e["enemy"], "mods": ["elite"]}
 			"rest":
 				e["text"] = _line("rest_lines")
+			"shop":
+				e["text"] = _line("shop_lines")
+			"cache":
+				e["text"] = _line("cache_lines")
 			_:
 				e["text"] = _line("quiet_lines")
 		out.append(e)
 	return out
+
+
+## The fire you took waits at the end of the road into its place.
+func _add_target_step() -> void:
+	if run == null:
+		return
+	var f: Dictionary = run.active_fire()
+	if f.is_empty() or f.get("place", "") != sel_to:
+		return
+	var spec: Dictionary = f["target"].duplicate(true)
+	spec["health_mult"] = run.spec_health_mult(spec)
+	chain.append({"type": "target", "done": false, "enemy": spec["base"], "spec": spec, "fire": f["id"], "text": run.fire_text(f)})
 
 
 func _line(key: String) -> String:
@@ -165,7 +253,7 @@ func preview_text() -> String:
 		return ""
 	var o: Dictionary = owners.get(road_owner(sel_road), {})
 	var parts := ["%s: %s" % [sel_road["name"], o.get("threat", "")]]
-	for pair in [["duel", "fight"], ["rest", "rest"], ["quiet", "quiet stretch"]]:
+	for pair in [["target", "bounty target"], ["elite", "elite"], ["duel", "fight"], ["shop", "trader"], ["cache", "cache"], ["rest", "rest"], ["quiet", "quiet stretch"]]:
 		var k := count(pair[0])
 		if k > 0:
 			parts.append("%d %s%s" % [k, pair[1], "" if k == 1 else ("es" if pair[1].ends_with("h") else "s")])
@@ -182,6 +270,7 @@ func select(id: String) -> void:
 	sel_road = r
 	sel_to = id
 	chain = roll_chain(r)
+	_add_target_step()
 	mode = Mode.PREVIEW
 	banner = ""
 
@@ -207,12 +296,19 @@ func _begin_step() -> void:
 			var heal := max_hp * float(data.get("rest_heal_frac", 0.3))
 			hp = minf(max_hp, hp + heal)
 			e["done"] = true
+			_sync()
 		"quiet":
 			e["done"] = true
+		"shop", "cache":
+			if run == null:
+				e["done"] = true
 
 
 func current_enemy_name() -> String:
 	var e: Dictionary = chain[step] if step < chain.size() else {}
+	var spec: Dictionary = e.get("spec", {})
+	if str(spec.get("name", "")) != "":
+		return "%s %s" % [spec["name"], spec.get("title", "")]
 	if duel != null:
 		for en in duel.enemies:
 			if en["id"] == e.get("enemy", ""):
@@ -225,8 +321,15 @@ func advance() -> void:
 	if mode != Mode.CHAIN:
 		return
 	var e: Dictionary = chain[step]
-	if e["type"] == "duel" and not e["done"]:
+	if is_fight(e) and not e["done"]:
 		_start_duel(e)
+		return
+	if (e["type"] == "shop" or e["type"] == "cache") and not e["done"]:
+		e["done"] = true
+		run.hero["hp"] = hp
+		var evs: Array = [{"kind": "shop"}] if e["type"] == "shop" else run.cache_events()
+		if choice != null:
+			choice.present(run, evs, func(): hp = minf(float(run.hero["hp"]), run.max_hp()); max_hp = run.max_hp(); _sync())
 		return
 	step += 1
 	if step >= chain.size():
@@ -235,23 +338,43 @@ func advance() -> void:
 		_begin_step()
 
 
+func is_fight(e: Dictionary) -> bool:
+	return e["type"] in ["duel", "elite", "target"]
+
+
 func _start_duel(e: Dictionary) -> void:
 	visible = false
 	if duel != null:
-		duel.start_run_duel(e["enemy"], hp)
+		var kit: Dictionary = run.duel_kit() if run != null and not run.hero.is_empty() else {}
+		duel.start_run_duel(e.get("spec", e["enemy"]), hp, kit)
 
 
 func _on_duel_finished(won: bool, player_hp: float) -> void:
 	visible = true
 	if mode != Mode.CHAIN:
 		return
+	var e: Dictionary = chain[step]
 	if won:
 		hp = maxf(1.0, player_hp)
-		chain[step]["done"] = true
-		chain[step]["text"] = "Won. %d health left." % int(ceil(hp))
+		e["done"] = true
+		e["text"] = "Won. %d health left." % int(ceil(hp))
+		if run != null and not run.hero.is_empty():
+			var res: Dictionary = duel.result() if duel != null else {"hp": hp}
+			res["hp"] = hp
+			var events: Array = run.on_duel_won(e.get("spec", {"base": e["enemy"]}), res)
+			if e["type"] == "target":
+				var f: Dictionary = run.fire(str(e.get("fire", "")))
+				if not f.is_empty():
+					run.complete_fire(f)
+					e["text"] = "The bounty is settled."
+			if choice != null:
+				choice.present(run, events, func(): hp = minf(float(run.hero["hp"]), run.max_hp()); max_hp = run.max_hp(); _sync())
 	else:
 		mode = Mode.DEAD
 		banner = "You fell on the %s." % sel_road.get("name", "road")
+		if run != null and not run.hero.is_empty():
+			var n: Dictionary = run.on_death(e.get("spec", {"base": e["enemy"]}))
+			banner = "You fell on the %s. %s %s is now a rank %d nemesis." % [sel_road.get("name", "road"), n["name"], n["title"], int(n["rank"])]
 
 
 func _arrive() -> void:
@@ -267,6 +390,12 @@ func _arrive() -> void:
 	sel_road = {}
 	chain = []
 	mode = Mode.MAP
+	if run != null and not run.hero.is_empty():
+		headlines = run.world_turn()
+		max_hp = run.max_hp()
+		_sync()
+		if at == str(data.get("home", "hall")):
+			show_hall()
 
 
 ## After a defeat: back to the guild hall at full health (stands in for a run ending).
@@ -277,6 +406,8 @@ func return_home() -> void:
 	chain = []
 	mode = Mode.MAP
 	banner = "Back at the guild hall. Your badge goes on the wall."
+	if run != null:
+		show_hall()
 
 
 # ---------------------------------------------------------------- layout
@@ -319,8 +450,12 @@ func _main_label() -> String:
 			return "Set out"
 		Mode.CHAIN:
 			var e: Dictionary = chain[step]
-			if e["type"] == "duel" and not e["done"]:
+			if is_fight(e) and not e["done"]:
 				return "Fight"
+			if e["type"] == "shop" and not e["done"]:
+				return "Trade"
+			if e["type"] == "cache" and not e["done"]:
+				return "Search"
 			return "Arrive" if step == chain.size() - 1 else "Continue"
 		Mode.DEAD:
 			return "Back to the guild hall"
@@ -377,7 +512,10 @@ func tap_at(p: Vector2) -> void:
 			return
 		Mode.MAP:
 			if practice_button_rect().has_point(p):
-				close()
+				if run != null and at == str(data.get("home", "hall")):
+					show_hall()
+				else:
+					close()
 				return
 	# A place: the nearest within reach.
 	var best := ""
@@ -431,7 +569,8 @@ func _draw() -> void:
 		var reachable: bool = near.has(id) and (mode == Mode.MAP or mode == Mode.PREVIEW)
 		if reachable:
 			draw_arc(c, NODE_R + 8 + 4 * pulse, 0, TAU, 40, Color(1, 1, 1, 0.25 + 0.35 * pulse), 2.5, true)
-		draw_circle(c, NODE_R, _col(pl["owner"], 0.9 if (reachable or id == at) else 0.45))
+		draw_circle(c, NODE_R, _col(place_owner(id), 0.9 if (reachable or id == at) else 0.45))
+		_draw_fire_marker(c, id, font)
 		draw_arc(c, NODE_R, 0, TAU, 40, Color(0, 0, 0, 0.6), 2.0, true)
 		if id == sel_to and not sel_road.is_empty():
 			draw_arc(c, NODE_R + 6, 0, TAU, 40, Color(1, 1, 1, 0.95), 3.0, true)
@@ -447,8 +586,14 @@ func _draw() -> void:
 	draw_rect(Rect2(hb.position, Vector2(hb.size.x * clampf(hp / max_hp, 0, 1), hb.size.y)), Color(0.3, 0.8, 0.5))
 	draw_string(font, hb.position + Vector2(8, 17), "Health %d / %d" % [int(ceil(hp)), int(max_hp)], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1, 1, 1, 0.95))
 	draw_string(font, Vector2(410, 52), "At %s" % places[at]["name"], HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(1, 0.85, 0.5))
+	if run != null and not run.hero.is_empty():
+		var h: Dictionary = run.hero
+		draw_string(font, Vector2(70, 24), "%s · %s · age %d · level %d · %d coin · month %d" % [h["name"], run.races.get(h["race"], {}).get("name", ""), int(h["age"]), int(h["level"]), int(h["coin"]), int(run.world["month"])], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1, 1, 1, 0.6))
 	if banner != "" and mode != Mode.CHAIN:
-		draw_string(font, Vector2(70, 92), banner, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(1, 1, 1, 0.8))
+		var line := banner
+		if not headlines.is_empty() and mode == Mode.MAP:
+			line += "  News: " + "  ".join(headlines)
+		draw_string(font, Vector2(70, 92), line, HORIZONTAL_ALIGNMENT_LEFT, size.x - PANEL_W - 120, 18, Color(1, 1, 1, 0.8))
 	draw_string(font, Vector2(48, size.y - 22), build_label, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1, 1, 1, 0.35))
 
 	_draw_panel(font)
@@ -474,9 +619,12 @@ func _draw_panel(font: Font) -> void:
 	match mode:
 		Mode.MAP:
 			draw_string(font, Vector2(x, y), "Travel", HORIZONTAL_ALIGNMENT_LEFT, wdt, 32, Color(1, 0.85, 0.5))
-			draw_multiline_string(font, Vector2(x, y + 44), "Tap a glowing place next to you to see the road there.", HORIZONTAL_ALIGNMENT_LEFT, wdt, 20, 3, Color(1, 1, 1, 0.75))
+			var hint := "Tap a glowing place next to you to see the road there."
+			if run != null and not run.active_fire().is_empty():
+				hint = run.fire_text(run.active_fire())
+			draw_multiline_string(font, Vector2(x, y + 44), hint, HORIZONTAL_ALIGNMENT_LEFT, wdt, 20, 4, Color(1, 1, 1, 0.75))
 			_draw_legend(font, x, y + 150)
-			_button(practice_button_rect(), "Practice duels", font, false)
+			_button(practice_button_rect(), "Guild hall" if run != null and at == str(data.get("home", "hall")) else "Practice duels", font, false)
 		Mode.PREVIEW:
 			draw_string(font, Vector2(x, y), "To %s" % places[sel_to]["name"], HORIZONTAL_ALIGNMENT_LEFT, wdt, 30, Color(1, 0.85, 0.5))
 			draw_multiline_string(font, Vector2(x, y + 44), preview_text(), HORIZONTAL_ALIGNMENT_LEFT, wdt, 22, 4, Color(1, 1, 1, 0.9))
@@ -493,10 +641,18 @@ func _draw_panel(font: Font) -> void:
 			var title := ""
 			var body: String = e["text"]
 			match e["type"]:
-				"duel":
+				"duel", "elite", "target":
 					title = "%s blocks the road" % current_enemy_name()
+					if e["type"] == "target":
+						title = "Settle it: %s" % current_enemy_name()
+					elif e["type"] == "elite":
+						title = "Elite: %s" % current_enemy_name()
 					if not e["done"]:
 						body = "No way round. Fight with %d health." % int(ceil(hp))
+				"shop":
+					title = "Trader"
+				"cache":
+					title = "Something left behind"
 				"rest":
 					title = "Rest"
 					body += "\nHealed to %d." % int(ceil(hp))
@@ -512,10 +668,12 @@ func _draw_panel(font: Font) -> void:
 
 
 func _draw_legend(font: Font, x: float, y: float) -> void:
-	for id in ["guild", "town", "bandit", "orc", "wilds"]:
+	for id in ["guild", "town", "bandit", "orc", "cult", "rival", "wilds", "friendly"]:
+		if not owners.has(id):
+			continue
 		draw_line(Vector2(x, y - 6), Vector2(x + 36, y - 6), _col(id), 5.0)
-		draw_string(font, Vector2(x + 50, y), "%s  (%s)" % [owners[id]["name"], owners[id]["threat"]], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 1, 1, 0.75))
-		y += 30
+		draw_string(font, Vector2(x + 50, y), "%s  (%s)" % [owners[id]["name"], owners[id]["threat"]], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1, 1, 1, 0.75))
+		y += 26
 	draw_dashed_line(Vector2(x, y - 6), Vector2(x + 36, y - 6), Color(0.9, 0.9, 0.9), 4.0, 10.0)
 	draw_string(font, Vector2(x + 50, y), "Cleared, safe for a few crossings", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 1, 1, 0.75))
 
@@ -534,6 +692,15 @@ func _draw_chain_row(pos: Vector2, wdt: float, playing: bool) -> void:
 		match e["type"]:
 			"duel":
 				draw_rect(Rect2(c - Vector2(16, 16), Vector2(32, 32)), Color(0.9, 0.35, 0.3, a))
+			"elite":
+				draw_rect(Rect2(c - Vector2(16, 16), Vector2(32, 32)), Color(0.9, 0.35, 0.3, a))
+				draw_rect(Rect2(c - Vector2(20, 20), Vector2(40, 40)), Color(1, 0.8, 0.3, a), false, 3.0)
+			"target":
+				draw_colored_polygon(PackedVector2Array([c + Vector2(0, -22), c + Vector2(22, 0), c + Vector2(0, 22), c + Vector2(-22, 0)]), Color(1, 0.75, 0.2, a))
+			"shop":
+				draw_circle(c, 15, Color(0.95, 0.85, 0.3, a))
+			"cache":
+				draw_rect(Rect2(c - Vector2(12, 10), Vector2(24, 20)), Color(0.75, 0.6, 0.4, a))
 			"rest":
 				draw_circle(c, 16, Color(0.4, 0.85, 0.5, a))
 			_:
@@ -543,4 +710,18 @@ func _draw_chain_row(pos: Vector2, wdt: float, playing: bool) -> void:
 		if i < n - 1:
 			draw_line(c + Vector2(22, 0), c + Vector2(gap - 22, 0), Color(1, 1, 1, 0.2), 2.0)
 	var font := ThemeDB.fallback_font
-	draw_string(font, pos + Vector2(0, 70), "red: fight   green: rest   grey: quiet", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1, 1, 1, 0.45))
+	draw_string(font, pos + Vector2(0, 70), "red: fight (gold ring elite)  diamond: bounty  yellow: trader  brown: cache  green: rest", HORIZONTAL_ALIGNMENT_LEFT, wdt, 13, Color(1, 1, 1, 0.45))
+
+
+## Places with a fire: a red "!" (gold for the one you took).
+func _draw_fire_marker(c: Vector2, id: String, font: Font) -> void:
+	if run == null:
+		return
+	for f in run.world.get("fires", []):
+		if f.get("place", "") == id:
+			var mine: bool = f["id"] == run.world.get("active_fire", "")
+			var col := Color(1, 0.8, 0.3) if mine else Color(1, 0.35, 0.3)
+			var p := c + Vector2(NODE_R + 4, -NODE_R - 4)
+			draw_circle(p, 12, col)
+			draw_string(font, p + Vector2(-6, 7), "!", HORIZONTAL_ALIGNMENT_CENTER, 12, 20, Color(0, 0, 0))
+			return

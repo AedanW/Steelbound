@@ -1,0 +1,60 @@
+{
+  "_note": "World turns, fires (map events) and nemeses. Each hop is one world turn: every faction picks an action by weight. Fires: up to max_fires on the bounty board at once.",
+  "max_fires": 3,
+  "fire_weights": {
+    "contract": 2,
+    "raid": 1,
+    "nemesis": 3
+  },
+  "raid_months": 3,
+  "contract_months": 6,
+  "faction_actions": {
+    "grow": 2,
+    "take": 1,
+    "raid": 1,
+    "idle": 2
+  },
+  "max_headlines": 3,
+  "flee_chance": 0.3,
+  "nemesis_rank_max": 3,
+  "nemesis_health_per_rank": 0.15,
+  "target_names": [
+    "Varka",
+    "Ashgrin",
+    "Mord",
+    "Sella",
+    "Grub",
+    "Teeg",
+    "Ottar",
+    "Nell",
+    "Ruska",
+    "Brannoc",
+    "Quill",
+    "Hesk"
+  ],
+  "titles": [
+    "the Red",
+    "Gutter-King",
+    "of the Long Knife",
+    "Twice-Hanged",
+    "the Patient",
+    "Ironjaw",
+    "the Quiet",
+    "Bone-Singer",
+    "the Unbowed",
+    "Crowfeeder"
+  ],
+  "headlines": {
+    "grow": "{faction} grows bolder.",
+    "take": "{faction} took the {road}.",
+    "raid": "{faction} marches on {place}.",
+    "raid_fell": "{place} fell to {faction}.",
+    "raid_saved": "You broke the raid on {place}.",
+    "contract_expired": "The contract on {target} lapsed.",
+    "promoted": "{target} killed {hero} and rose to rank {rank}.",
+    "fled": "{target} escaped, and will be back.",
+    "ailment": "{hero} has a {ailment}.",
+    "recovered": "{place} drove out {faction}."
+  },
+  "town_recover_chance": 0.08
+}

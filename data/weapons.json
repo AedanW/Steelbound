@@ -1,12 +1,18 @@
 {
-  "_note": "The player's two weapon slots ('loadout'). Each weapon sets its opening prompt (qte_*), break hit damage and break combos. 'model' names the weapon mesh to show in the player's hand: a GLB and the node name inside it. Directions: N NE E SE S SW W NW.",
-  "loadout": ["sword", "axe"],
+  "_note": "Weapon classes. Each class sets its opening prompt (qte_*), break hit damage, break combos, flow rule and the mesh in hand ('model': a GLB and the node inside it). Weapons found in a run are a class plus a rarity and traits (traits.json). 'loadout' is the practice-duel kit. flow: chain (each combo finished in the same break +flow_value), flip (break hits opposite the last swipe +flow_value). Directions: N NE E SE S SW W NW.",
+  "loadout": [
+    "sword",
+    "axe"
+  ],
   "weapons": [
     {
       "id": "sword",
       "name": "Shortsword",
       "style": "Long, fast prompts that break guard",
-      "model": { "glb": "res://models/bandit.glb", "node": "Shortsword" },
+      "model": {
+        "glb": "res://models/bandit.glb",
+        "node": "Shortsword"
+      },
       "qte_min_len": 6,
       "qte_max_len": 8,
       "qte_directions": 8,
@@ -14,15 +20,41 @@
       "qte_finisher_posture": 35,
       "break_hit_damage": 6,
       "combos": [
-        { "name": "Cross", "symbol": ["N", "E", "S", "W"], "effect": "damage", "amount": 10, "fx": "slash_plus" },
-        { "name": "X", "symbol": ["NE", "SE", "SW", "NW"], "effect": "posture", "amount": 25, "fx": "slash_x" }
-      ]
+        {
+          "name": "Cross",
+          "symbol": [
+            "N",
+            "E",
+            "S",
+            "W"
+          ],
+          "effect": "damage",
+          "amount": 10,
+          "fx": "slash_plus"
+        },
+        {
+          "name": "X",
+          "symbol": [
+            "NE",
+            "SE",
+            "SW",
+            "NW"
+          ],
+          "effect": "posture",
+          "amount": 25,
+          "fx": "slash_x"
+        }
+      ],
+      "class": "sword"
     },
     {
       "id": "axe",
       "name": "Battle axe",
       "style": "Short, heavy prompts that deal damage",
-      "model": { "glb": "res://models/orc.glb", "node": "BattleAxe" },
+      "model": {
+        "glb": "res://models/orc.glb",
+        "node": "BattleAxe"
+      },
       "qte_min_len": 4,
       "qte_max_len": 5,
       "qte_directions": 4,
@@ -30,8 +62,114 @@
       "qte_finisher_posture": 20,
       "break_hit_damage": 9,
       "combos": [
-        { "name": "Chop", "symbol": ["N", "S", "N", "S"], "effect": "damage", "amount": 16, "fx": "slash_plus" },
-        { "name": "Hook", "symbol": ["W", "E", "W"], "effect": "posture", "amount": 30, "fx": "slash_x" }
+        {
+          "name": "Chop",
+          "symbol": [
+            "N",
+            "S",
+            "N",
+            "S"
+          ],
+          "effect": "damage",
+          "amount": 16,
+          "fx": "slash_plus"
+        },
+        {
+          "name": "Hook",
+          "symbol": [
+            "W",
+            "E",
+            "W"
+          ],
+          "effect": "posture",
+          "amount": 30,
+          "fx": "slash_x"
+        }
+      ],
+      "class": "axe"
+    },
+    {
+      "id": "dagger",
+      "class": "dagger",
+      "name": "Dagger",
+      "style": "Quick prompts, combos chain in a break",
+      "model": {
+        "glb": "res://models/weapons/dagger.glb",
+        "node": "dagger"
+      },
+      "qte_min_len": 5,
+      "qte_max_len": 6,
+      "qte_directions": 8,
+      "qte_finisher_damage": 4,
+      "qte_finisher_posture": 22,
+      "break_hit_damage": 4,
+      "flow": "chain",
+      "flow_value": 0.2,
+      "combos": [
+        {
+          "name": "Stitch",
+          "symbol": [
+            "NE",
+            "SW",
+            "NE"
+          ],
+          "effect": "damage",
+          "amount": 9,
+          "fx": "slash_x"
+        },
+        {
+          "name": "Fan",
+          "symbol": [
+            "N",
+            "NE",
+            "E"
+          ],
+          "effect": "posture",
+          "amount": 18,
+          "fx": "slash_plus"
+        }
+      ]
+    },
+    {
+      "id": "spear",
+      "class": "spear",
+      "name": "Spear",
+      "style": "Reach; flips hit harder",
+      "model": {
+        "glb": "res://models/weapons/spear.glb",
+        "node": "spear"
+      },
+      "qte_min_len": 5,
+      "qte_max_len": 5,
+      "qte_directions": 4,
+      "qte_finisher_damage": 8,
+      "qte_finisher_posture": 25,
+      "break_hit_damage": 7,
+      "flow": "flip",
+      "flow_value": 0.25,
+      "combos": [
+        {
+          "name": "Lunge",
+          "symbol": [
+            "E",
+            "W",
+            "E"
+          ],
+          "effect": "damage",
+          "amount": 14,
+          "fx": "slash_plus"
+        },
+        {
+          "name": "Vault",
+          "symbol": [
+            "S",
+            "N",
+            "S"
+          ],
+          "effect": "posture",
+          "amount": 25,
+          "fx": "slash_x"
+        }
       ]
     }
   ]
