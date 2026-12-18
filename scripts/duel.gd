@@ -1,0 +1,341 @@
+extends Node2D
+## One-enemy swipe duel: parry strike strings, cast spells in openings,
+## break posture for free hits. All numbers come from res://data/*.json.
+
+enum Phase { PAUSE, STRING, OPENING, BREAK, WON, LOST }
+
+const DIR_NAMES := ["E", "SE", "S", "SW", "W", "NW", "N", "NE"]
+
+var tuning: Dictionary = {}
+var spells: Array = []
+
+var phase: Phase = Phase.PAUSE
+var clock_ms := 0.0
+var phase_end_ms := 0.0
+
+var player_hp := 0.0
+var enemy_hp := 0.0
+var posture := 0.0
+
+# Current string
+var strikes_left := 0
+var strike_dir := 0
+var windup_start_ms := 0.0
+var impact_ms := 0.0
+var perfects_this_string := 0
+
+# Opening / casting
+var casting := false
+var cast_input: Array = []
+
+# Touch tracking
+var touch_start := Vector2.ZERO
+var touch_active := false
+
+# Feedback
+var message := ""
+var message_until_ms := 0.0
+var flash_color := Color.TRANSPARENT
+var flash_until_ms := 0.0
+
+
+func _ready() -> void:
+	tuning = _load_json("res://data/tuning.json")
+	spells = _load_json("res://data/spells.json").get("spells", [])
+	_reset()
+
+
+func _load_json(path: String) -> Dictionary:
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		push_error("Missing data file: " + path)
+		return {}
+	var parsed = JSON.parse_string(f.get_as_text())
+	return parsed if parsed is Dictionary else {}
+
+
+func t(key: String) -> float:
+	return float(tuning.get(key, 0))
+
+
+func _reset() -> void:
+	player_hp = t("player_max_health")
+	enemy_hp = t("enemy_max_health")
+	posture = 0.0
+	casting = false
+	cast_input.clear()
+	_enter_pause()
+
+
+# ---------------------------------------------------------------- phases
+
+func _enter_pause() -> void:
+	phase = Phase.PAUSE
+	phase_end_ms = clock_ms + t("pause_before_string_ms")
+
+
+func _start_string() -> void:
+	phase = Phase.STRING
+	strikes_left = randi_range(int(t("string_min_strikes")), int(t("string_max_strikes")))
+	perfects_this_string = 0
+	_next_strike(clock_ms)
+
+
+func _next_strike(start_ms: float) -> void:
+	strikes_left -= 1
+	if int(t("enemy_directions")) == 4:
+		strike_dir = [0, 2, 4, 6][randi() % 4]
+	else:
+		strike_dir = randi() % 8
+	var windup := randf_range(t("windup_min_ms"), t("windup_max_ms"))
+	if randf() < t("delay_chance"):
+		windup += t("delay_ms")
+	windup_start_ms = start_ms
+	impact_ms = start_ms + windup
+
+
+func _resolve_strike(parried: bool, perfect: bool) -> void:
+	if parried:
+		perfects_this_string += 1 if perfect else 0
+		_add_posture(t("posture_per_perfect") if perfect else t("posture_per_normal"))
+		_flash(Color(1, 0.9, 0.4) if perfect else Color(0.6, 0.8, 1.0), "PERFECT" if perfect else "Parry")
+	else:
+		player_hp -= t("damage_taken_per_hit")
+		_flash(Color(1, 0.2, 0.2), "Hit!")
+		if player_hp <= 0:
+			phase = Phase.LOST
+			return
+	if phase == Phase.BREAK:
+		return
+	if strikes_left > 0:
+		_next_strike(clock_ms + t("gap_between_strikes_ms"))
+	else:
+		_enter_opening()
+
+
+func _enter_opening() -> void:
+	phase = Phase.OPENING
+	var length := t("opening_base_ms") + perfects_this_string * t("opening_per_perfect_ms")
+	phase_end_ms = clock_ms + minf(length, t("opening_max_ms"))
+	casting = false
+	cast_input.clear()
+
+
+func _enter_break() -> void:
+	phase = Phase.BREAK
+	phase_end_ms = clock_ms + t("break_ms")
+	posture = 0.0
+	_flash(Color(1, 0.6, 0.1), "POSTURE BREAK")
+
+
+func _add_posture(amount: float) -> void:
+	posture += amount
+	if posture >= t("posture_max"):
+		_enter_break()
+
+
+func _damage_enemy(amount: float) -> void:
+	enemy_hp -= amount
+	if enemy_hp <= 0:
+		phase = Phase.WON
+
+
+# ---------------------------------------------------------------- loop
+
+func _process(delta: float) -> void:
+	clock_ms += delta * 1000.0
+	match phase:
+		Phase.PAUSE:
+			if clock_ms >= phase_end_ms:
+				_start_string()
+		Phase.STRING:
+			if clock_ms > impact_ms + t("parry_late_ms"):
+				_resolve_strike(false, false)
+		Phase.OPENING, Phase.BREAK:
+			if clock_ms >= phase_end_ms:
+				_enter_pause()
+	queue_redraw()
+
+
+# ---------------------------------------------------------------- input
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			touch_start = event.position
+			touch_active = true
+		elif touch_active:
+			touch_active = false
+			var v: Vector2 = event.position - touch_start
+			if v.length() < t("min_swipe_px"):
+				_on_tap()
+			elif not _near_edge(touch_start):
+				_on_swipe(_dir_index(v))
+	elif event is InputEventKey and event.pressed and not event.echo:
+		_on_key(event.keycode)
+
+
+func _near_edge(p: Vector2) -> bool:
+	# Keeps swipes away from the browser's back/forward edge gestures on iPhone.
+	var w := get_viewport_rect().size.x
+	var m := t("edge_margin_px")
+	return p.x < m or p.x > w - m
+
+
+func _dir_index(v: Vector2) -> int:
+	return posmod(int(round(v.angle() / (PI / 4.0))), 8)
+
+
+func _on_key(code: int) -> void:
+	# Q W E / A D / Z X C grid, S casts.
+	var keys := {
+		KEY_D: 0, KEY_C: 1, KEY_X: 2, KEY_Z: 3,
+		KEY_A: 4, KEY_Q: 5, KEY_W: 6, KEY_E: 7,
+	}
+	if keys.has(code):
+		_on_swipe(keys[code])
+	elif code == KEY_S or code == KEY_SPACE:
+		_on_tap()
+
+
+func _on_tap() -> void:
+	match phase:
+		Phase.WON, Phase.LOST:
+			_reset()
+		Phase.OPENING:
+			casting = true
+			cast_input.clear()
+
+
+func _on_swipe(dir: int) -> void:
+	match phase:
+		Phase.STRING:
+			_try_parry(dir)
+		Phase.OPENING:
+			if casting:
+				_cast_step(dir)
+			else:
+				_fizzle()
+		Phase.BREAK:
+			_damage_enemy(t("break_hit_damage"))
+			_flash(Color(1, 0.6, 0.1), "-%d" % int(t("break_hit_damage")))
+
+
+func _try_parry(dir: int) -> void:
+	var dt := clock_ms - impact_ms
+	if dt < -t("parry_early_ms"):
+		# Too early: the strike lands. Delayed strikes bait this.
+		_resolve_strike(false, false)
+		return
+	if dir != strike_dir:
+		_resolve_strike(false, false)
+		return
+	_resolve_strike(true, absf(dt) <= t("perfect_window_ms"))
+
+
+func _cast_step(dir: int) -> void:
+	cast_input.append(DIR_NAMES[dir])
+	var n := cast_input.size()
+	var still_possible := false
+	for s in spells:
+		var sym: Array = s["symbol"]
+		if sym.slice(0, n) == cast_input:
+			still_possible = true
+			if sym.size() == n:
+				_apply_spell(s)
+				return
+	if not still_possible:
+		_fizzle()
+
+
+func _apply_spell(s: Dictionary) -> void:
+	var amount := float(s["amount"])
+	match s["effect"]:
+		"damage":
+			_damage_enemy(amount)
+		"posture":
+			_add_posture(amount)
+		"heal":
+			player_hp = minf(player_hp + amount, t("player_max_health"))
+	_flash(Color(0.5, 0.8, 1.0), s["name"])
+	casting = false
+	cast_input.clear()
+	if phase == Phase.OPENING:
+		_enter_pause()
+
+
+func _fizzle() -> void:
+	_flash(Color(0.5, 0.5, 0.5), "Fizzle")
+	casting = false
+	cast_input.clear()
+	phase = Phase.PAUSE
+	phase_end_ms = clock_ms  # enemy attacks again at once
+
+
+func _flash(c: Color, text: String) -> void:
+	flash_color = c
+	flash_until_ms = clock_ms + 250
+	message = text
+	message_until_ms = clock_ms + 700
+
+
+# ---------------------------------------------------------------- drawing
+
+func _draw() -> void:
+	var size := get_viewport_rect().size
+	var center := Vector2(size.x / 2.0, size.y * 0.4)
+	var font := ThemeDB.fallback_font
+
+	if clock_ms < flash_until_ms:
+		var a := (flash_until_ms - clock_ms) / 250.0 * 0.25
+		draw_rect(Rect2(Vector2.ZERO, size), Color(flash_color, a))
+
+	# Enemy
+	var enemy_col := Color(1, 0.6, 0.1) if phase == Phase.BREAK else Color(0.75, 0.3, 0.35)
+	draw_circle(center, 70, enemy_col)
+
+	# Strike cue: glowing blade on the side the strike starts from, plus a guide line.
+	if phase == Phase.STRING and clock_ms >= windup_start_ms:
+		var dvec := Vector2.RIGHT.rotated(strike_dir * PI / 4.0)
+		var p := clampf((clock_ms - windup_start_ms) / maxf(impact_ms - windup_start_ms, 1.0), 0.0, 1.0)
+		var base := center + dvec * 90
+		var tip := center + dvec * (150 + 60 * p)
+		for i in range(4, 0, -1):
+			draw_line(base, tip, Color(1, 0.85, 0.4, 0.12 * p), 6 + i * 8)
+		draw_line(base, tip, Color(1, 0.95, 0.8, 0.4 + 0.6 * p), 6)
+		draw_dashed_line(center, center + dvec * 320, Color(1, 1, 1, 0.25), 2, 12)
+
+	# Bars
+	_bar(Vector2(40, 60), size.x - 80, enemy_hp / t("enemy_max_health"), Color(0.8, 0.3, 0.35), "Enemy", font)
+	_bar(Vector2(40, 110), size.x - 80, posture / t("posture_max"), Color(1, 0.7, 0.2), "Posture", font)
+	_bar(Vector2(40, size.y - 90), size.x - 80, player_hp / t("player_max_health"), Color(0.3, 0.8, 0.5), "You", font)
+
+	# Phase info
+	var info := ""
+	match phase:
+		Phase.OPENING:
+			var left := (phase_end_ms - clock_ms) / 1000.0
+			info = ("Casting: " + " ".join(cast_input)) if casting else "OPENING  tap to cast  %.1fs" % left
+		Phase.BREAK:
+			info = "BREAK  swipe to hit  %.1fs" % ((phase_end_ms - clock_ms) / 1000.0)
+		Phase.WON:
+			info = "Victory. Tap to restart"
+		Phase.LOST:
+			info = "Defeated. Tap to restart"
+	if info != "":
+		draw_string(font, Vector2(0, size.y * 0.68), info, HORIZONTAL_ALIGNMENT_CENTER, size.x, 30)
+
+	if phase == Phase.OPENING:
+		var y := size.y * 0.74
+		for s in spells:
+			draw_string(font, Vector2(0, y), "%s  %s" % [s["name"], " ".join(s["symbol"])], HORIZONTAL_ALIGNMENT_CENTER, size.x, 22, Color(1, 1, 1, 0.6))
+			y += 30
+
+	if clock_ms < message_until_ms:
+		draw_string(font, Vector2(0, center.y + 140), message, HORIZONTAL_ALIGNMENT_CENTER, size.x, 40, flash_color)
+
+
+func _bar(pos: Vector2, w: float, frac: float, col: Color, label: String, font: Font) -> void:
+	draw_rect(Rect2(pos, Vector2(w, 18)), Color(1, 1, 1, 0.1))
+	draw_rect(Rect2(pos, Vector2(w * clampf(frac, 0.0, 1.0), 18)), col)
+	draw_string(font, pos + Vector2(0, -6), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 1, 1, 0.7))

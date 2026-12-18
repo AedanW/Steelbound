@@ -1,0 +1,8 @@
+{
+  "_note": "Directions: N NE E SE S SW W NW. Effects: damage, posture, heal.",
+  "spells": [
+    { "name": "Bolt",    "symbol": ["NE", "SE", "NE"], "effect": "damage",  "amount": 8 },
+    { "name": "Shatter", "symbol": ["E", "SW", "E"],   "effect": "posture", "amount": 20 },
+    { "name": "Mend",    "symbol": ["NW", "S", "NE"],  "effect": "heal",    "amount": 12 }
+  ]
+}
