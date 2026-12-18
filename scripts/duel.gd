@@ -89,6 +89,11 @@ var show_guide := true
 var build_label := "dev build"
 var player_screen_pos := Vector2.ZERO
 var fizzle_read: Array = []  # what a fizzled stroke was read as, shown under "Fizzle"
+# Swipe feedback: how the last swipe was read and what it did (gold right,
+# red wrong, white hit, grey ignored), shown briefly at the bottom of the screen.
+var read_dir := -1
+var read_ms := -INF
+var read_col := Color.WHITE
 
 
 func _ready() -> void:
@@ -158,6 +163,7 @@ func _reset() -> void:
 	swap_bonus_armed = false
 	human_bar = 0.0
 	empowered = 0.0
+	weapon_swapped.emit(weapon().get("id", ""))  # keep the weapon in hand in step
 	_enter_pause()
 
 
@@ -377,7 +383,20 @@ func _on_stroke(v: Vector2) -> void:
 			else:
 				_apply_spell(m)
 			return
-	_on_swipe(_dir_index(v))
+	var dir := _dir_index(v)
+	var was := phase
+	var qpos := qte_pos
+	var hp := enemy_hp
+	_on_swipe(dir)
+	if was != Phase.STRING:
+		read_dir = dir
+		read_ms = clock_ms
+		if was == Phase.OPENING and not casting:
+			read_col = Color(1, 0.8, 0.35) if qte_pos > qpos or phase != Phase.OPENING and message != "Missed" else Color(1, 0.35, 0.3)
+		elif was == Phase.BREAK:
+			read_col = Color(1, 1, 1) if enemy_hp < hp else Color(0.6, 0.6, 0.65)
+		else:
+			read_col = Color(0.6, 0.6, 0.65)  # between attacks: ignored
 
 
 ## Breaks a drawn path into legs at its corners. Returns one unit direction
@@ -890,6 +909,11 @@ func _draw() -> void:
 			for i in fizzle_read.size():
 				_draw_arrow(Vector2(x0 + i * 50, center.y + 180), DIR_NAMES.find(fizzle_read[i]), 15.0, Color(1, 1, 1, 0.7), 3.0)
 
+	if clock_ms - read_ms < 450.0 and read_dir >= 0 and phase != Phase.MENU:
+		var a := 1.0 - (clock_ms - read_ms) / 450.0
+		var c := Vector2(size.x / 2.0, size.y - 70)
+		draw_circle(c, 30, Color(0, 0, 0, 0.4 * a))
+		_draw_arrow(c, read_dir, 20.0, Color(read_col, a), 5.0)
 	if phase == Phase.MENU:
 		_draw_menu(size, font)
 
