@@ -12,6 +12,10 @@ extends SceneTree
 
 var out_dir := "/tmp/style"
 var enemy_path := "res://models/orc.glb"
+var anim_frames := 0          # --frames N: render N frames of the dark-flame preset only
+var anim_i := 0
+var flames: Array = []
+var dark_flame := preload("res://tests/style/dark_flame.gdshader")
 var frame := 0
 var idx := 0
 var stage: Node3D
@@ -27,6 +31,12 @@ var presets := [
 		"ground": Color(0.62, 0.74, 0.38), "far": Color(0.45, 0.66, 0.6),
 		"shadow": Color(0.38, 0.52, 0.78), "key": Color(1.0, 0.96, 0.85), "key_e": 0.75,
 		"key_rot": Vector3(-30, 115, 0), "rim": Color(1.0, 0.95, 0.75), "eye": Color(1.0, 0.55, 0.1),
+		"ink": Color(0.06, 0.12, 0.18)},
+	{"name": "1b_meadow_dark_eyes", "toon": true, "eye_style": "dark_flame",
+		"sky_top": Color(0.55, 0.82, 0.95), "sky_bot": Color(1.0, 0.93, 0.7),
+		"ground": Color(0.62, 0.74, 0.38), "far": Color(0.45, 0.66, 0.6),
+		"shadow": Color(0.38, 0.52, 0.78), "key": Color(1.0, 0.96, 0.85), "key_e": 0.75,
+		"key_rot": Vector3(-30, 115, 0), "rim": Color(1.0, 0.95, 0.75), "eye": Color(0.0, 0.0, 0.0),
 		"ink": Color(0.06, 0.12, 0.18)},
 	{"name": "2_dusk", "toon": true,
 		"sky_top": Color(0.42, 0.22, 0.5), "sky_bot": Color(1.0, 0.55, 0.3),
@@ -50,6 +60,10 @@ func _init() -> void:
 	var e := args.find("--enemy")
 	if e >= 0 and e + 1 < args.size():
 		enemy_path = args[e + 1]
+	var f := args.find("--frames")
+	if f >= 0 and f + 1 < args.size():
+		anim_frames = int(args[f + 1])
+		presets = presets.filter(func(x): return x.get("eye_style", "") == "dark_flame")
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	cfg = JSON.parse_string(FileAccess.get_file_as_string("res://data/arena.json"))
 	_build(presets[0])
@@ -57,6 +71,16 @@ func _init() -> void:
 
 func _process(_d: float) -> bool:
 	frame += 1
+	if anim_frames > 0:
+		for fl in flames:
+			fl.set_shader_parameter("t", anim_i / 15.0)
+		if frame >= 6:
+			var im := root.get_viewport().get_texture().get_image()
+			im.save_png("%s/flame_%03d.png" % [out_dir, anim_i])
+			anim_i += 1
+			if anim_i >= anim_frames:
+				quit()
+		return false
 	if frame == 6:
 		var img := root.get_viewport().get_texture().get_image()
 		img.save_png("%s/%s.png" % [out_dir, presets[idx]["name"]])
@@ -77,6 +101,7 @@ func _v3(k: String) -> Vector3:
 
 
 func _build(p: Dictionary) -> void:
+	flames.clear()
 	stage = Node3D.new()
 	root.add_child(stage)
 	var env := WorldEnvironment.new()
@@ -273,6 +298,20 @@ func _eye_glow(model: Node, p: Dictionary) -> void:
 		for v in g: cen += v
 		cen /= g.size()
 		var local := rest.affine_inverse() * cen
+		if p.get("eye_style", "") == "dark_flame":
+			var fl := MeshInstance3D.new()
+			var fq := QuadMesh.new()
+			fq.size = Vector2(0.18, 0.3)
+			fl.mesh = fq
+			var fm := ShaderMaterial.new()
+			fm.shader = dark_flame
+			fm.set_shader_parameter("t", 0.0)
+			fm.set_shader_parameter("seed", 2.0 if side > 0 else 0.0)
+			fl.material_override = fm
+			flames.append(fm)
+			fl.position = local + Vector3(0, 0.085, 0.04)
+			att.add_child(fl)
+			continue
 		var core := MeshInstance3D.new()
 		var sm := SphereMesh.new()
 		sm.radius = 0.022
