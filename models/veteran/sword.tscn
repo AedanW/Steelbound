@@ -1,0 +1,14 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="PackedScene" path="res://models/veteran/veteran.glb" id="1_body"]
+[ext_resource type="PackedScene" path="res://models/weapons/shortsword.glb" id="2_weapon"]
+[ext_resource type="Script" path="res://models/veteran/equipped.gd" id="3_equip"]
+
+[node name="Veteran" instance=ExtResource("1_body")]
+script = ExtResource("3_equip")
+loadout = 0
+
+[node name="MountR" type="BoneAttachment3D" parent="Rig/Skeleton3D"]
+bone_name = "Socket_HandR"
+
+[node name="Equipment" parent="Rig/Skeleton3D/MountR" instance=ExtResource("2_weapon")]
