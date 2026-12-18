@@ -39,7 +39,11 @@ func _ready() -> void:
 	models_cfg = duel._load_json("res://data/models.json")
 	for side in ["enemy", "player"]:
 		_attach_model(enemy if side == "enemy" else player, side)
+	_setup_player_weapons()
 	duel.has_3d = true
+	duel.weapon_swapped.connect(_show_player_weapon)
+	duel.enemy_chosen.connect(_on_enemy_chosen)
+	duel.show_menu()
 	duel.strike_resolved.connect(_on_strike_resolved)
 	duel.attack_hit.connect(_on_attack_hit)
 	duel.attack_blocked.connect(_on_attack_blocked)
@@ -302,6 +306,71 @@ func _player_swing(dir: int) -> void:
 	_start_player_anim("strike_" + DuelScript.DIR_NAMES[(8 - dir) % 8], c("player_swing_ms"))
 
 
+## A different enemy was picked: swap the enemy's model for its own.
+func _on_enemy_chosen(def: Dictionary) -> void:
+	if models_override.has("enemy"):
+		return  # tests pin the model
+	var old: Node3D = enemy.get("model")
+	if old != null:
+		old.get_parent().remove_child(old)
+		old.queue_free()
+	for key in ["anim", "model", "skel"]:
+		enemy.erase(key)
+	for child in (enemy["root"] as Node3D).get_children():
+		(child as Node3D).visible = true  # mannequin back until a model loads
+	_attach_entry(enemy, def.get("model", {}), "enemy")
+	enemy_block_until = -1.0
+	enemy_flinch_until = -1.0
+
+
+## Gives the player's model every loadout weapon on its weapon bone (copying
+## the mesh out of the GLB that has it), then shows the current one.
+func _setup_player_weapons() -> void:
+	player["weapon_meshes"] = {}
+	var model: Node3D = player.get("model")
+	if model == null:
+		return
+	var holders := model.find_children("*", "BoneAttachment3D", true, false)
+	if holders.is_empty():
+		return
+	var holder: BoneAttachment3D = holders[0]
+	for wpn in duel.weapons:
+		var m: Dictionary = wpn.get("model", {})
+		var node_name: String = m.get("node", "")
+		if node_name == holder.name:
+			for c in holder.get_children():
+				if c is MeshInstance3D:
+					player["weapon_meshes"][wpn["id"]] = c
+			continue
+		var path: String = m.get("glb", "")
+		if path == "" or not ResourceLoader.exists(path):
+			continue
+		var src: Node = (load(path) as PackedScene).instantiate()
+		var found := src.find_child(node_name, true, false)
+		var mesh: MeshInstance3D = null
+		if found is MeshInstance3D:
+			mesh = found
+		elif found != null:
+			for c in found.get_children():
+				if c is MeshInstance3D:
+					mesh = c
+		if mesh != null:
+			var copy: MeshInstance3D = mesh.duplicate()
+			copy.name = node_name
+			holder.add_child(copy)
+			player["weapon_meshes"][wpn["id"]] = copy
+		src.free()
+	_show_player_weapon(duel.weapon().get("id", ""))
+
+
+func _show_player_weapon(id: String) -> void:
+	var meshes: Dictionary = player.get("weapon_meshes", {})
+	if not meshes.has(id):
+		return
+	for k in meshes:
+		(meshes[k] as Node3D).visible = k == id
+
+
 func _on_spell_cast(spell_name: String) -> void:
 	if spell_name != "Mend":
 		enemy_flinch_until = duel.clock_ms + 150
@@ -313,7 +382,13 @@ func _on_spell_cast(spell_name: String) -> void:
 ## timing (and to game_speed).
 
 func _attach_model(f: Dictionary, side: String) -> void:
-	var entry: Dictionary = models_override.get(side, models_cfg.get(side, {}))
+	var entry: Dictionary = models_cfg.get(side, {})
+	if side == "enemy" and duel.enemy_def.has("model"):
+		entry = duel.enemy_def["model"]
+	_attach_entry(f, models_override.get(side, entry), side)
+
+
+func _attach_entry(f: Dictionary, entry: Dictionary, side: String) -> void:
 	var scene: PackedScene = entry.get("scene")
 	if scene == null:
 		var path: String = entry.get("path", "")

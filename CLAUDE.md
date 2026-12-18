@@ -15,9 +15,10 @@ Mostly from an iPhone, testing the web build in Safari and asking for changes by
 | --- | --- |
 | `data/tuning.json` | All timing, damage and posture numbers |
 | `data/spells.json` | Spell symbols (N NE E SE S SW W NW) and effects |
-| `data/weapons.json` | Placeholder weapon combos and finishers |
+| `data/weapons.json` | The player's two weapon slots: opening prompt, break hits and break combos per weapon, and which mesh to show in hand |
+| `data/enemies.json` | Enemies on the start menu: name, model and per-enemy overrides of any `tuning.json` key |
 | `data/arena.json` | Camera, fighter positions, placeholder animation timing |
-| `data/models.json` | Which rigged GLB replaces each mannequin, plus scale and facing |
+| `data/models.json` | The player's rigged GLB (enemy models come from `enemies.json`), plus scale and facing |
 | `models/` | Rigged character GLBs and the animation brief (`models/README.md`) |
 | `scripts/duel.gd` | Combat state machine, input, 2D HUD |
 | `scripts/arena.gd` | 3D arena: camera, primitive mannequins, poses driven by duel state |
@@ -33,7 +34,7 @@ Astra (another AI agent) works on character models in this repo under `AGENTS.md
 
 ## Rules
 
-- **Tuning goes in data files, not code.** If a feel change needs a new number, add it to `tuning.json` and read it with `t("key")`.
+- **Tuning goes in data files, not code.** If a feel change needs a new number, add it to `tuning.json` and read it with `t("key")`. `t()` checks the chosen enemy's overrides first; `w("key")` reads the current weapon, then falls back to `t()`.
 - **Keep swipes away from screen edges.** Swipes starting within `edge_margin_px` of the left or right edge are ignored so Safari's back gesture can't eat them. Preserve this in any new input or UI.
 - **Web export runs without threads** (`variant/thread_support=false`) so it works on GitHub Pages and iPhone Safari. Don't turn threads on.
 - **Keep `textures/vram_compression/import_etc2_astc=true`** in `project.godot`; the web export fails without it.

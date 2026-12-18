@@ -5,18 +5,33 @@ extends Node2D
 signal strike_resolved(dir: int, parried: bool, perfect: bool)
 signal attack_hit(dir: int)
 signal attack_blocked(dir: int)  # a prompt flick the enemy blocks
+signal weapon_swapped(weapon_id: String)
+signal enemy_chosen(enemy: Dictionary)
 signal spell_cast(spell_name: String)
 signal fizzled
 signal exploded
 
 ## SETTLE: a strike was parried early; its swing still plays out to impact
 ## before the opening starts.
-enum Phase { PAUSE, STRING, OPENING, BREAK, WON, LOST, SETTLE }
+## MENU: picking an enemy before a duel.
+enum Phase { PAUSE, STRING, OPENING, BREAK, WON, LOST, SETTLE, MENU }
 
 const DIR_NAMES := ["E", "SE", "S", "SW", "W", "NW", "N", "NE"]
 
 var tuning: Dictionary = {}
 var spells: Array = []
+var enemies: Array = []
+var enemy_def: Dictionary = {}  # the chosen enemy; its "tuning" overrides tuning.json
+
+# Weapons: two slots (data/weapons.json "loadout"); combos are the current one's.
+var weapons: Array = []
+var weapon_idx := 0
+var swap_ready_ms := 0.0
+var swap_bonus_armed := false
+
+# Human racial: the combo bar fills with combo inputs; spending it empowers the next combo.
+var human_bar := 0.0
+var empowered := 0.0  # bar spent and waiting for the next combo to land
 
 var phase: Phase = Phase.PAUSE
 var clock_ms := 0.0
@@ -79,7 +94,14 @@ var fizzle_read: Array = []  # what a fizzled stroke was read as, shown under "F
 func _ready() -> void:
 	tuning = _load_json("res://data/tuning.json")
 	spells = _load_json("res://data/spells.json").get("spells", [])
-	combos = _load_json("res://data/weapons.json").get("combos", [])
+	enemies = _load_json("res://data/enemies.json").get("enemies", [])
+	if not enemies.is_empty():
+		enemy_def = enemies[0]
+	var wdata := _load_json("res://data/weapons.json")
+	for id in wdata.get("loadout", []):
+		for wpn in wdata.get("weapons", []):
+			if wpn["id"] == id:
+				weapons.append(wpn)
 	show_guide = bool(tuning.get("show_guide", true))
 	# Written by the web build workflow; absent when running locally.
 	if FileAccess.file_exists("res://data/build.json"):
@@ -97,7 +119,28 @@ func _load_json(path: String) -> Dictionary:
 
 
 func t(key: String) -> float:
+	var et: Dictionary = enemy_def.get("tuning", {})
+	if et.has(key):
+		return float(et[key])
 	return float(tuning.get(key, 0))
+
+
+## A number from the current weapon, falling back to tuning.json.
+func w(key: String) -> float:
+	var wpn := weapon()
+	return float(wpn[key]) if wpn.has(key) else t(key)
+
+
+func weapon() -> Dictionary:
+	return weapons[weapon_idx] if weapon_idx < weapons.size() else {}
+
+
+func _other_weapon() -> Dictionary:
+	return weapons[(weapon_idx + 1) % weapons.size()] if weapons.size() > 1 else {}
+
+
+func _is_human() -> bool:
+	return str(tuning.get("player_race", "")) == "human"
 
 
 func _reset() -> void:
@@ -109,7 +152,26 @@ func _reset() -> void:
 	burn_until = -1.0
 	shock_until = -1.0
 	effects.clear()
+	weapon_idx = 0
+	combos = weapon().get("combos", [])
+	swap_ready_ms = 0.0
+	swap_bonus_armed = false
+	human_bar = 0.0
+	empowered = 0.0
 	_enter_pause()
+
+
+func show_menu() -> void:
+	phase = Phase.MENU
+	casting = false
+
+
+func choose_enemy(i: int) -> void:
+	if i < 0 or i >= enemies.size():
+		return
+	enemy_def = enemies[i]
+	enemy_chosen.emit(enemy_def)
+	_reset()
 
 
 # ---------------------------------------------------------------- phases
@@ -200,8 +262,8 @@ func _enter_opening() -> void:
 func _roll_qte() -> void:
 	qte_seq.clear()
 	qte_pos = 0
-	var n := randi_range(int(t("qte_min_len")), int(t("qte_max_len")))
-	var four := int(t("qte_directions")) == 4
+	var n := randi_range(int(w("qte_min_len")), int(w("qte_max_len")))
+	var four := int(w("qte_directions")) == 4
 	while qte_seq.size() < n:
 		var d: int = ([0, 2, 4, 6][randi() % 4]) if four else randi() % 8
 		if not qte_seq.is_empty() and (d == qte_seq[-1] or d == (qte_seq[-1] + 4) % 8):
@@ -273,10 +335,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			stroke.append(event.position)
 			var v: Vector2 = event.position - touch_start
 			if v.length() < t("min_swipe_px") and _stroke_length() < t("min_swipe_px"):
-				if _in_guide_toggle(event.position):
-					show_guide = not show_guide
-				elif phase == Phase.WON or phase == Phase.LOST:
-					_reset()
+				_on_tap_at(event.position)
 			elif not _near_edge(touch_start):
 				if _attack_window():
 					casting = false
@@ -434,7 +493,15 @@ func _on_key(code: int) -> void:
 		KEY_D: 0, KEY_C: 1, KEY_X: 2, KEY_Z: 3,
 		KEY_A: 4, KEY_Q: 5, KEY_W: 6, KEY_E: 7,
 	}
-	if keys.has(code):
+	if phase == Phase.MENU:
+		if code >= KEY_1 and code <= KEY_9:
+			choose_enemy(code - KEY_1)
+		return
+	if code == KEY_TAB or code == KEY_SHIFT:
+		swap_weapon()
+	elif code == KEY_R:
+		spend_bar()
+	elif keys.has(code):
 		_on_swipe(keys[code])
 	elif code == KEY_S or code == KEY_SPACE:
 		_on_tap()
@@ -442,10 +509,27 @@ func _on_key(code: int) -> void:
 		show_guide = not show_guide
 
 
+## A short touch: buttons first, then whatever a tap means in this phase.
+func _on_tap_at(p: Vector2) -> void:
+	if phase == Phase.MENU:
+		for i in enemies.size():
+			if _menu_card(i).has_point(p):
+				choose_enemy(i)
+		return
+	if _in_guide_toggle(p):
+		show_guide = not show_guide
+	elif _swap_rect().has_point(p):
+		swap_weapon()
+	elif _is_human() and _bar_rect().has_point(p):
+		spend_bar()
+	elif phase == Phase.WON or phase == Phase.LOST:
+		show_menu()
+
+
 func _on_tap() -> void:
 	match phase:
 		Phase.WON, Phase.LOST:
-			_reset()
+			show_menu()
 		Phase.OPENING:
 			casting = true
 			cast_input.clear()
@@ -469,7 +553,7 @@ func _on_swipe(dir: int) -> void:
 ## keeps running).
 func _weapon_hit(dir: int) -> void:
 	var broken := phase == Phase.BREAK
-	var dmg := t("break_hit_damage") if broken else t("opening_hit_damage")
+	var dmg := w("break_hit_damage") if broken else t("opening_hit_damage")
 	_damage_enemy(dmg)
 	attack_hit.emit(dir)
 	_flash(Color(1, 0.6, 0.1) if broken else Color(1, 1, 1), "-%d" % int(dmg))
@@ -486,12 +570,14 @@ func _weapon_hit(dir: int) -> void:
 		if not _any_prefix(combos, combo_input):
 			combo_input.clear()
 			return
+	_gain_bar()
 	for cmb in combos:
 		var sym: Array = cmb["symbol"]
 		if sym == combo_input:
-			_apply_effect(cmb["effect"], float(cmb["amount"]))
-			_flash(Color(1, 0.85, 0.4), cmb["name"] + "!")
-			add_fx(cmb.get("fx", "slash_x"), 320)
+			var b := _finisher_boost()
+			_apply_effect(cmb["effect"], float(cmb["amount"]) * b["mult"] * b["times"])
+			_flash(Color(1, 0.85, 0.4), cmb["name"] + "!" + b["note"])
+			_combo_fx(cmb.get("fx", "slash_x"), b["times"])
 			attack_hit.emit(dir)
 			combo_input.clear()
 			if phase == Phase.OPENING:
@@ -510,21 +596,97 @@ func _qte_step(dir: int) -> void:
 		_enter_pause(t("after_opening_pause_ms"))
 		return
 	qte_pos += 1
+	_gain_bar()
 	if qte_pos < qte_seq.size():
 		attack_blocked.emit(dir)
 		add_fx("spark", 180)
 		add_fx("shield", t("qte_shield_ms"))
 		return
 	attack_hit.emit(dir)
-	add_fx("slash_x", 320)
-	if t("qte_finisher_damage") > 0.0:
-		_damage_enemy(t("qte_finisher_damage"))
+	var b := _finisher_boost()
+	_combo_fx("slash_x", b["times"])
+	var scale: float = b["mult"] * b["times"]
+	if w("qte_finisher_damage") > 0.0:
+		_damage_enemy(w("qte_finisher_damage") * scale)
 		if phase != Phase.OPENING:
 			return
-	_flash(Color(1, 0.85, 0.4), "Guard broken!")
-	_add_posture(t("qte_finisher_posture"))
+	_flash(Color(1, 0.85, 0.4), "Guard broken!" + b["note"])
+	_add_posture(w("qte_finisher_posture") * scale)
 	if phase == Phase.OPENING:
 		_enter_pause(t("after_opening_pause_ms"))
+
+
+# ---------------------------------------------------------------- weapons and race
+
+func swap_weapon() -> void:
+	if weapons.size() < 2 or phase in [Phase.MENU, Phase.WON, Phase.LOST]:
+		return
+	if clock_ms < swap_ready_ms:
+		_flash(Color(0.6, 0.6, 0.7), "Swap not ready")
+		return
+	weapon_idx = (weapon_idx + 1) % weapons.size()
+	combos = weapon().get("combos", [])
+	combo_input.clear()
+	swap_ready_ms = clock_ms + t("swap_cooldown_ms")
+	swap_bonus_armed = true
+	if phase == Phase.OPENING:
+		# Swapping eats into the opening, and the prompt is re-dealt for the new weapon.
+		phase_end_ms -= t("swap_opening_cost_ms")
+		_roll_qte()
+	_flash(Color(0.85, 0.85, 0.95), weapon().get("name", ""))
+	weapon_swapped.emit(weapon().get("id", ""))
+
+
+## Human: every combo input adds to the bar.
+func _gain_bar() -> void:
+	if _is_human():
+		human_bar = minf(human_bar + t("human_bar_per_input"), t("human_bar_max"))
+
+
+## Human ability: spend the whole bar; the next combo that lands is stronger
+## the more was spent, and a full bar makes it fire twice.
+func spend_bar() -> void:
+	if not _is_human() or human_bar <= 0.0 or empowered > 0.0:
+		return
+	if phase in [Phase.MENU, Phase.WON, Phase.LOST]:
+		return
+	empowered = human_bar
+	human_bar = 0.0
+	var full := empowered >= t("human_bar_max")
+	_flash(Color(1, 0.8, 0.3), "Next combo fires twice" if full else "Next combo +%d%%" % int(round(_partial_bonus(empowered) * 100)))
+	add_fx("empower", 400)
+
+
+func _partial_bonus(spent: float) -> float:
+	return t("human_partial_bonus") * spent / maxf(t("human_bar_max"), 1.0)
+
+
+## Bonuses waiting for the next combo to land (swap bonus, spent combo bar).
+## Using them clears them. Returns mult, times (2 = fires twice) and a note.
+func _finisher_boost() -> Dictionary:
+	var mult := 1.0
+	var times := 1
+	var note := ""
+	if swap_bonus_armed:
+		mult *= t("swap_bonus_mult")
+		swap_bonus_armed = false
+		note += "  swap +%d%%" % int(round((t("swap_bonus_mult") - 1.0) * 100))
+	if empowered > 0.0:
+		if empowered >= t("human_bar_max"):
+			times = 2
+			note += "  x2"
+		else:
+			mult *= 1.0 + _partial_bonus(empowered)
+			note += "  +%d%%" % int(round(_partial_bonus(empowered) * 100))
+		empowered = 0.0
+	return {"mult": mult, "times": times, "note": note}
+
+
+## A finisher's slash; a combo that fires twice slashes again a beat later.
+func _combo_fx(fx: String, times: int) -> void:
+	add_fx(fx, 320)
+	if times > 1:
+		effects.append({"fx": "slash_plus" if fx == "slash_x" else "slash_x", "t0": clock_ms + 160.0, "dur": 320.0})
 
 
 func _any_prefix(list: Array, input: Array) -> bool:
@@ -703,9 +865,9 @@ func _draw() -> void:
 		Phase.BREAK:
 			info = ("DRAWING  %.1fs" if casting else "BREAK  flick, combo or spell  %.1fs") % ((phase_end_ms - clock_ms) / 1000.0)
 		Phase.WON:
-			info = "Victory. Tap to restart"
+			info = "Victory. Tap to choose a bounty"
 		Phase.LOST:
-			info = "Defeated. Tap to restart"
+			info = "Defeated. Tap to choose a bounty"
 	if info != "":
 		draw_string(font, Vector2(0, 150), info, HORIZONTAL_ALIGNMENT_CENTER, size.x, 28)
 
@@ -714,8 +876,9 @@ func _draw() -> void:
 
 	if phase == Phase.OPENING and not casting:
 		_draw_qte(center)
+	if phase != Phase.MENU:
+		_draw_panels(size, font)
 	if _attack_window():
-		_draw_spell_list(size, font)
 		if touch_active and stroke.size() >= 2 and casting:
 			draw_polyline(stroke, Color(0.45, 0.85, 1.0, 0.35), 16.0, true)
 			draw_polyline(stroke, Color(0.75, 0.95, 1.0, 0.95), 5.0, true)
@@ -727,39 +890,122 @@ func _draw() -> void:
 			for i in fizzle_read.size():
 				_draw_arrow(Vector2(x0 + i * 50, center.y + 180), DIR_NAMES.find(fizzle_read[i]), 15.0, Color(1, 1, 1, 0.7), 3.0)
 
+	if phase == Phase.MENU:
+		_draw_menu(size, font)
+
 	# The game is landscape; ask portrait players to turn the phone.
 	if size.x < size.y:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.05, 0.05, 0.08, 0.92))
 		draw_string(font, Vector2(0, size.y / 2.0), "Turn your phone sideways", HORIZONTAL_ALIGNMENT_CENTER, size.x, 36)
 
 
-## Combo and spell lists with arrows. Steps entered so far light up on every
-## entry that still matches; while casting, entries that can't match fade out.
-func _draw_spell_list(size: Vector2, font: Font) -> void:
+## Spells top left (blue), the weapon and its break combos on the right
+## (gold), buttons bottom right. Lists dim when they can't be used now.
+func _draw_panels(size: Vector2, font: Font) -> void:
+	var blue := Color(0.45, 0.85, 1.0)
+	var gold := Color(1, 0.8, 0.4)
+	# Spells: usable in openings and breaks
+	var spell_dim := 1.0 if _attack_window() else 0.4
+	draw_string(font, Vector2(30, 34), "SPELLS  draw in one stroke", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(blue, 0.8 * spell_dim))
+	_draw_move_list(spells, cast_input, casting, casting, 66, 30, 140, 40, 13.0, font, blue, spell_dim)
+	# Weapon: name, style, break combos (usable in breaks)
+	var x := size.x - 360.0
 	var y := size.y * 0.3
-	if phase == Phase.BREAK:  # weapon combos are a break thing; openings use the prompt
-		y = _draw_move_list(combos, combo_input, not casting, false, y, size, font, Color(1, 0.8, 0.4))
-		y += 10
-	_draw_move_list(spells, cast_input, casting, casting, y, size, font, Color(0.45, 0.85, 1.0))
+	var wpn := weapon()
+	draw_string(font, Vector2(x, y), str(wpn.get("name", "")).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 26, gold)
+	draw_string(font, Vector2(x, y + 24), str(wpn.get("style", "")), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1, 1, 1, 0.55))
+	if swap_bonus_armed:
+		draw_string(font, Vector2(x, y + 46), "First combo after swap +%d%%" % int(round((t("swap_bonus_mult") - 1.0) * 100)), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(gold, 0.9))
+	var combo_dim := 1.0 if phase == Phase.BREAK else 0.4
+	draw_string(font, Vector2(x, y + 78), "BREAK COMBOS", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(gold, 0.8 * combo_dim))
+	_draw_move_list(combos, combo_input, not casting, false, y + 110, x, x + 110, 40, 13.0, font, gold, combo_dim)
+	_draw_buttons(size, font)
 
 
-func _draw_move_list(list: Array, input: Array, active: bool, fade_others: bool, y: float, size: Vector2, font: Font, hi: Color) -> float:
+## A list of named arrow symbols. Steps entered so far light up on every entry
+## that still matches; while casting, entries that can't match fade out.
+func _draw_move_list(list: Array, input: Array, active: bool, fade_others: bool, y: float, name_x: float, arrows_x: float, step: float, r: float, font: Font, hi: Color, dim := 1.0) -> float:
 	var n := input.size()
-	var name_x := size.x * 0.69
-	var arrows_x := size.x * 0.8
 	for item in list:
 		var sym: Array = item["symbol"]
 		var matching: bool = n > 0 and sym.slice(0, n) == input
 		var row_alpha := 0.25 if (fade_others and not matching and n > 0) else 1.0
 		if not active and not fade_others and casting:
 			row_alpha = 0.35
-		draw_string(font, Vector2(name_x, y + 8), item["name"], HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color(1, 1, 1, 0.85 * row_alpha))
+		row_alpha *= dim
+		draw_string(font, Vector2(name_x, y + 7), item["name"], HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(1, 1, 1, 0.85 * row_alpha))
 		for i in sym.size():
 			var done := active and matching and i < n
-			var col := hi if done else Color(1, 1, 1, 0.7 * row_alpha)
-			_draw_arrow(Vector2(arrows_x + i * 50, y), DIR_NAMES.find(sym[i]), 16.0, col, 4.0 if done else 3.0)
-		y += 42
+			var col := Color(hi, dim) if done else Color(1, 1, 1, 0.7 * row_alpha)
+			_draw_arrow(Vector2(arrows_x + i * step, y), DIR_NAMES.find(sym[i]), r, col, 4.0 if done else 3.0)
+		y += 36
 	return y
+
+
+func _swap_rect() -> Rect2:
+	var size := get_viewport_rect().size
+	var bw := t("button_w_px")
+	var bh := t("button_h_px")
+	return Rect2(size.x - 48 - bw, size.y - 28 - bh, bw, bh)
+
+
+func _bar_rect() -> Rect2:
+	var r := _swap_rect()
+	return Rect2(r.position.x - r.size.x - 16, r.position.y, r.size.x, r.size.y)
+
+
+func _draw_buttons(_size: Vector2, font: Font) -> void:
+	# Swap: shows the weapon you'd swap to; greyed while cooling down
+	if weapons.size() > 1:
+		var r := _swap_rect()
+		var ready := clock_ms >= swap_ready_ms
+		draw_rect(r, Color(1, 1, 1, 0.14 if ready else 0.05))
+		if not ready:
+			var k := clampf(1.0 - (swap_ready_ms - clock_ms) / maxf(t("swap_cooldown_ms"), 1.0), 0.0, 1.0)
+			draw_rect(Rect2(r.position + Vector2(0, r.size.y - 5), Vector2(r.size.x * k, 5)), Color(1, 1, 1, 0.35))
+		draw_rect(r, Color(1, 1, 1, 0.35 if ready else 0.15), false, 2.0)
+		draw_string(font, r.position + Vector2(0, 24), "SWAP TO", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 14, Color(1, 1, 1, 0.6 if ready else 0.3))
+		draw_string(font, r.position + Vector2(0, 50), str(_other_weapon().get("name", "")), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 20, Color(1, 1, 1, 0.95 if ready else 0.4))
+	# Human combo bar: fills as a button; tap to spend
+	if _is_human():
+		var b := _bar_rect()
+		var gold := Color(1, 0.78, 0.3)
+		var frac := human_bar / maxf(t("human_bar_max"), 1.0)
+		draw_rect(b, Color(1, 1, 1, 0.06))
+		draw_rect(Rect2(b.position, Vector2(b.size.x * frac, b.size.y)), Color(gold, 0.35 if frac < 1.0 else 0.55 + 0.2 * sin(clock_ms / 90.0)))
+		var label := "COMBO BAR"
+		var value := "%d%%" % int(round(frac * 100))
+		if empowered > 0.0:
+			label = "EMPOWERED"
+			value = "x2" if empowered >= t("human_bar_max") else "+%d%%" % int(round(_partial_bonus(empowered) * 100))
+			draw_rect(b, Color(gold, 0.25 + 0.15 * sin(clock_ms / 90.0)))
+		elif frac >= 1.0:
+			value = "FULL"
+		draw_rect(b, Color(gold, 0.7 if (frac > 0 or empowered > 0) else 0.3), false, 2.0)
+		draw_string(font, b.position + Vector2(0, 24), label, HORIZONTAL_ALIGNMENT_CENTER, b.size.x, 14, Color(1, 1, 1, 0.7))
+		draw_string(font, b.position + Vector2(0, 50), value, HORIZONTAL_ALIGNMENT_CENTER, b.size.x, 22, Color(1, 1, 1, 0.95))
+
+
+func _menu_card(i: int) -> Rect2:
+	var size := get_viewport_rect().size
+	var cw := 380.0
+	var ch := 220.0
+	var gap := 60.0
+	var total := enemies.size() * cw + (enemies.size() - 1) * gap
+	return Rect2(Vector2((size.x - total) / 2.0 + i * (cw + gap), size.y * 0.36), Vector2(cw, ch))
+
+
+func _draw_menu(size: Vector2, font: Font) -> void:
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.04, 0.04, 0.06, 0.82))
+	draw_string(font, Vector2(0, size.y * 0.24), "Choose your bounty", HORIZONTAL_ALIGNMENT_CENTER, size.x, 40)
+	for i in enemies.size():
+		var r := _menu_card(i)
+		var e: Dictionary = enemies[i]
+		draw_rect(r, Color(1, 1, 1, 0.08))
+		draw_rect(r, Color(1, 0.8, 0.4, 0.7), false, 2.0)
+		draw_string(font, r.position + Vector2(0, 62), str(e.get("name", e.get("id", ""))), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 34, Color(1, 0.85, 0.5))
+		draw_multiline_string(font, r.position + Vector2(24, 110), str(e.get("blurb", "")), HORIZONTAL_ALIGNMENT_CENTER, r.size.x - 48, 20, 3, Color(1, 1, 1, 0.75))
+		draw_string(font, r.position + Vector2(0, r.size.y - 24), "Tap to fight", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 18, Color(1, 1, 1, 0.5))
 
 
 ## The opening's prompt: a row of big arrows over the enemy. Done ones turn
@@ -812,9 +1058,14 @@ func _bar(pos: Vector2, w: float, frac: float, col: Color, label: String, font: 
 func _draw_effects(enemy_at: Vector2, _font: Font) -> void:
 	var hand := player_screen_pos if player_screen_pos != Vector2.ZERO else enemy_at + Vector2(-300, 150)
 	for e in effects:
+		if clock_ms < e["t0"]:
+			continue  # scheduled for a moment later
 		var k := clampf((clock_ms - e["t0"]) / e["dur"], 0.0, 1.0)  # 0 → 1 over its life
 		var fade := 1.0 - k
 		match e["fx"]:
+			"empower":
+				# Gold ring bursting out from the player's sword hand
+				draw_arc(hand, 40.0 + 160.0 * k, 0, TAU, 48, Color(1, 0.8, 0.3, 0.8 * fade), 6.0 * fade + 1.0, true)
 			"shield":
 				# Blocked prompt hit: a shield pops over the enemy's head and fades.
 				var sc := 1.0 + 0.35 * (1.0 - ease(minf(k * 4.0, 1.0), 0.4))

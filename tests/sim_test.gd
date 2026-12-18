@@ -3,15 +3,18 @@ extends SceneTree
 
 func _init() -> void:
 	var ok := true
-	ok = _run("idle", false) and ok
-	ok = _run("perfect parries + Bolt", true) and ok
+	for e in [0, 1]:
+		ok = _run("idle", false, e) and ok
+		ok = _run("perfect parries + Bolt", true, e) and ok
 	print("ALL PASS" if ok else "FAILURES")
 	quit(0 if ok else 1)
 
 
-func _run(label: String, skilled: bool) -> bool:
+func _run(label: String, skilled: bool, enemy := 0) -> bool:
 	var d = load("res://scripts/duel.gd").new()
 	d._ready()
+	d.choose_enemy(enemy)
+	label = "%s vs %s" % [label, d.enemy_def["id"]]
 	var step := 1.0 / 60.0
 	var parries := 0
 	var breaks := 0

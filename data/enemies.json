@@ -1,0 +1,37 @@
+{
+  "_note": "Enemies to pick from at the start. 'tuning' overrides any tuning.json key for that duel. 'model' is the same shape as an entry in models.json.",
+  "enemies": [
+    {
+      "id": "orc",
+      "name": "Orc brute",
+      "blurb": "Slow, heavy swings. Short strings, hits hard.",
+      "model": { "path": "res://models/orc.glb", "scale": 1.0, "yaw_deg": 0 },
+      "tuning": {
+        "enemy_max_health": 120,
+        "windup_min_ms": 520,
+        "windup_max_ms": 780,
+        "string_min_strikes": 2,
+        "string_max_strikes": 3,
+        "delay_chance": 0.05,
+        "gap_between_strikes_ms": 240,
+        "damage_taken_per_hit": 13
+      }
+    },
+    {
+      "id": "bandit",
+      "name": "Bandit",
+      "blurb": "Quick and tricky. Long strings, baits early parries.",
+      "model": { "path": "res://models/bandit.glb", "scale": 1.0, "yaw_deg": 0 },
+      "tuning": {
+        "enemy_max_health": 90,
+        "windup_min_ms": 420,
+        "windup_max_ms": 620,
+        "string_min_strikes": 3,
+        "string_max_strikes": 5,
+        "delay_chance": 0.2,
+        "gap_between_strikes_ms": 160,
+        "damage_taken_per_hit": 8
+      }
+    }
+  ]
+}

@@ -1,30 +1,38 @@
 {
-  "_note": "Placeholder weapon. Every swipe in an opening is a hit; finishing a combo adds its finisher and ends the opening. Directions: N NE E SE S SW W NW.",
-  "name": "Training sword",
-  "combos": [
+  "_note": "The player's two weapon slots ('loadout'). Each weapon sets its opening prompt (qte_*), break hit damage and break combos. 'model' names the weapon mesh to show in the player's hand: a GLB and the node name inside it. Directions: N NE E SE S SW W NW.",
+  "loadout": ["sword", "axe"],
+  "weapons": [
     {
-      "name": "Cross",
-      "symbol": [
-        "N",
-        "E",
-        "S",
-        "W"
-      ],
-      "effect": "damage",
-      "amount": 10,
-      "fx": "slash_plus"
+      "id": "sword",
+      "name": "Shortsword",
+      "style": "Long, fast prompts that break guard",
+      "model": { "glb": "res://models/bandit.glb", "node": "Shortsword" },
+      "qte_min_len": 6,
+      "qte_max_len": 8,
+      "qte_directions": 8,
+      "qte_finisher_damage": 0,
+      "qte_finisher_posture": 35,
+      "break_hit_damage": 6,
+      "combos": [
+        { "name": "Cross", "symbol": ["N", "E", "S", "W"], "effect": "damage", "amount": 10, "fx": "slash_plus" },
+        { "name": "X", "symbol": ["NE", "SE", "SW", "NW"], "effect": "posture", "amount": 25, "fx": "slash_x" }
+      ]
     },
     {
-      "name": "X",
-      "symbol": [
-        "NE",
-        "SE",
-        "SW",
-        "NW"
-      ],
-      "effect": "posture",
-      "amount": 25,
-      "fx": "slash_x"
+      "id": "axe",
+      "name": "Battle axe",
+      "style": "Short, heavy prompts that deal damage",
+      "model": { "glb": "res://models/orc.glb", "node": "BattleAxe" },
+      "qte_min_len": 4,
+      "qte_max_len": 5,
+      "qte_directions": 4,
+      "qte_finisher_damage": 12,
+      "qte_finisher_posture": 20,
+      "break_hit_damage": 9,
+      "combos": [
+        { "name": "Chop", "symbol": ["N", "S", "N", "S"], "effect": "damage", "amount": 16, "fx": "slash_plus" },
+        { "name": "Hook", "symbol": ["W", "E", "W"], "effect": "posture", "amount": 30, "fx": "slash_x" }
+      ]
     }
   ]
 }

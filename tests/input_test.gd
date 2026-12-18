@@ -78,7 +78,7 @@ func _run() -> void:
 	var clean := true
 	for i in 200:
 		d._roll_qte()
-		if d.qte_seq.size() < d.t("qte_min_len") or d.qte_seq.size() > d.t("qte_max_len"):
+		if d.qte_seq.size() < d.w("qte_min_len") or d.qte_seq.size() > d.w("qte_max_len"):
 			clean = false
 		for j in range(1, d.qte_seq.size()):
 			if d.qte_seq[j] == d.qte_seq[j - 1] or d.qte_seq[j] == (d.qte_seq[j - 1] + 4) % 8:
@@ -94,7 +94,7 @@ func _run() -> void:
 	_stroke(C, [Vector2(110, 0), Vector2(45, -45)])  # a slightly bent flick still reads
 	_check(d.enemy_hp == hp and d.posture == 0 and blocks[0] == 2 and d.phase == d.Phase.OPENING and d.qte_pos == 2, "prompt flicks are blocked: no damage or posture yet")
 	_stroke(C, [DL])
-	_check(d.enemy_hp == hp and d.posture == d.t("qte_finisher_posture") and d.phase == d.Phase.PAUSE, "finishing the prompt: +%d posture, opening ends" % d.posture)
+	_check(d.enemy_hp == hp and d.posture == d.w("qte_finisher_posture") and d.phase == d.Phase.PAUSE, "finishing the prompt: +%d posture, opening ends" % d.posture)
 	# A wrong flick ends the opening with no damage
 	_open()
 	_set_qte([UP, RIGHT, DL])
@@ -135,7 +135,7 @@ func _run() -> void:
 	var landed: float = d.impact_ms
 	_stroke(C, [Vector2.RIGHT.rotated((d.strike_dir + 4) * PI / 4.0) * 110])
 	var beat: float = d.windup_start_ms - landed
-	_check(d.player_hp == 90 and d.phase == d.Phase.STRING and absf(beat - d.t("miss_flinch_ms")) < 1, "wrong parry hurts, then %d ms flinch" % beat)
+	_check(d.player_hp == 100 - d.t("damage_taken_per_hit") and d.phase == d.Phase.STRING and absf(beat - d.t("miss_flinch_ms")) < 1, "wrong parry hurts, then %d ms flinch" % beat)
 	# A string with a miss in it ends with no opening
 	d.strikes_left = 0
 	d.clock_ms = d.impact_ms
@@ -147,6 +147,66 @@ func _run() -> void:
 	d.clock_ms = d.impact_ms
 	d._try_parry(d.strike_dir)
 	_check(d.phase == d.Phase.OPENING, "clean string: opening (%s)" % d.Phase.keys()[d.phase])
+	# Weapon swap: in an opening it costs time and re-deals the prompt for the new weapon
+	_open()
+	d.weapon_idx = 0
+	d.combos = d.weapon()["combos"]
+	d.swap_ready_ms = 0.0
+	d.swap_bonus_armed = false
+	var end_before: float = d.phase_end_ms
+	d.swap_weapon()
+	var cardinal: bool = d.qte_seq.all(func(x): return x % 2 == 0)
+	_check(d.weapon()["id"] == "axe" and d.combos[0]["name"] == "Chop" and d.phase_end_ms == end_before - d.t("swap_opening_cost_ms") and d.qte_seq.size() <= 5 and cardinal, "swap to axe: new combos, 4-direction prompt, opening shortened")
+	d.swap_weapon()
+	_check(d.weapon()["id"] == "axe" and d.message == "Swap not ready", "swap has a cooldown")
+	# First combo after a swap gets the swap bonus: axe finisher 12 dmg / 20 posture x1.25
+	hp = d.enemy_hp
+	d.posture = 0
+	d.human_bar = 0
+	for x in d.qte_seq.duplicate():
+		d._on_swipe(x)
+	_check(d.enemy_hp == hp - 15 and d.posture == 25 and not d.swap_bonus_armed, "axe prompt with swap bonus: 15 damage, 25 posture (%s, %s)" % [hp - d.enemy_hp, d.posture])
+	# Human combo bar: +5 per combo input
+	var n_inputs: int = d.qte_seq.size()
+	_check(d.human_bar == 5 * n_inputs, "combo bar +5 per prompt flick (%s)" % d.human_bar)
+	# Spending half a bar: next combo +37.5%
+	_open()
+	d.posture = 0
+	d.human_bar = 50
+	d.spend_bar()
+	_check(d.human_bar == 0 and d.empowered == 50, "spending the bar arms it")
+	for x in d.qte_seq.duplicate():
+		d._on_swipe(x)
+	_check(d.enemy_hp == 100 - 12 * 1.375 and d.empowered == 0, "half bar: finisher +37.5%% (%s damage)" % (100 - d.enemy_hp))
+	# Full bar: the next combo fires twice
+	_open()
+	d.posture = 0
+	d.human_bar = 100
+	d.spend_bar()
+	for x in d.qte_seq.duplicate():
+		d._on_swipe(x)
+	_check(d.enemy_hp == 100 - 24 and d.posture == 40, "full bar: finisher fires twice (%s damage, %s posture)" % [100 - d.enemy_hp, d.posture])
+	# Full bar in a break: axe Chop (16) fires twice
+	_open()
+	d.phase = d.Phase.BREAK
+	d.human_bar = 100
+	d.spend_bar()
+	hp = d.enemy_hp
+	for v in [UP, DOWN, UP, DOWN]:
+		_stroke(C, [v])
+	_check(d.enemy_hp == hp - 4 * 9 - 32, "break: axe hits 9, Chop fires twice for 32 (%s)" % (hp - d.enemy_hp))
+	# Picking an enemy: the bandit's numbers override tuning.json
+	d.show_menu()
+	var card: Rect2 = d._menu_card(1)
+	_tap(card.get_center())
+	_check(d.enemy_def["id"] == "bandit" and d.enemy_hp == 90 and d.t("string_max_strikes") == 5 and d.weapon()["id"] == "sword", "tapping the bandit card starts a bandit duel with the sword")
+	d.choose_enemy(0)
+	_check(d.enemy_hp == 120 and d.t("string_max_strikes") == 3, "orc: 120 health, short strings")
+	# Swap button tap
+	d.phase = d.Phase.PAUSE
+	d.swap_ready_ms = 0.0
+	_tap(d._swap_rect().get_center())
+	_check(d.weapon()["id"] == "axe", "swap button swaps")
 	print("ALL PASS" if ok else "FAILURES")
 	quit(0 if ok else 1)
 
@@ -168,6 +228,17 @@ func _open() -> void:
 	d.casting = false
 	d.cast_input.clear()
 	d.combo_input.clear()
+
+
+func _tap(p: Vector2) -> void:
+	var t := InputEventScreenTouch.new()
+	t.position = p
+	t.pressed = true
+	_send(t)
+	var u := InputEventScreenTouch.new()
+	u.position = p
+	u.pressed = false
+	_send(u)
 
 
 func _send(e: InputEvent) -> void:
