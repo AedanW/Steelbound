@@ -250,6 +250,8 @@ func _process(delta: float) -> void:
 	if player.has("anim"):
 		_drive_player_model(now)
 
+	duel.player_screen_pos = camera.unproject_position((player["root"] as Node3D).global_transform * Vector3(0.35, 1.3, 0.4))
+
 	# Hand the enemy's on-screen position to the HUD for the guide line
 	duel.enemy_screen_pos = camera.unproject_position(_v3("enemy_pos") + Vector3(0, 1.35, 0))
 
@@ -311,11 +313,31 @@ func _attach_model(f: Dictionary, side: String) -> void:
 		return
 	var ap: AnimationPlayer = players[0]
 	ap.speed_scale = 0.0
+	# Only update when we seek, so blended bone poses aren't overwritten.
+	ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	f["anim"] = ap
 	f["model"] = model
+	var skels := model.find_children("*", "Skeleton3D", true, false)
+	if not skels.is_empty():
+		f["skel"] = skels[0]
+
+
+## Blend time when switching into a clip, by clip family (arena.json blend_ms).
+func _blend_for(f: Dictionary, anim: String) -> float:
+	var b: Dictionary = cfg.get("blend_ms", {})
+	var key := anim
+	if anim.begins_with("windup_"):
+		key = "windup"
+	elif anim.begins_with("strike_"):
+		key = "player_strike" if f == player else "strike"
+	elif anim.begins_with("block_"):
+		key = "block"
+	return float(b.get(key, 120.0))
 
 
 ## Show `anim` at `pos_s` seconds. Missing clips fall back to idle_guard.
+## Switching clips crossfades bone poses over a short blend so changes ease
+## instead of snapping.
 func _pose(f: Dictionary, anim: String, pos_s: float, loop := false) -> void:
 	var ap: AnimationPlayer = f["anim"]
 	if not ap.has_animation(anim):
@@ -325,10 +347,32 @@ func _pose(f: Dictionary, anim: String, pos_s: float, loop := false) -> void:
 		loop = true
 	var length := ap.get_animation(anim).length
 	pos_s = fposmod(pos_s, length) if loop else clampf(pos_s, 0.0, length)
+	var now: float = duel.clock_ms
 	if ap.current_animation != anim:
+		_snapshot(f)
+		f["blend_t0"] = now
+		f["blend_ms"] = _blend_for(f, anim)
 		ap.play(anim)
 		ap.speed_scale = 0.0
 	ap.seek(pos_s, true)
+	var bms: float = f.get("blend_ms", 0.0)
+	if bms > 0.0 and f.has("skel") and now - f["blend_t0"] < bms:
+		var w := smoothstep(0.0, 1.0, (now - f["blend_t0"]) / bms)
+		var sk: Skeleton3D = f["skel"]
+		var snap: Array = f["snap"]
+		for i in sk.get_bone_count():
+			sk.set_bone_pose_position(i, snap[i][0].lerp(sk.get_bone_pose_position(i), w))
+			sk.set_bone_pose_rotation(i, snap[i][1].slerp(sk.get_bone_pose_rotation(i), w))
+
+
+func _snapshot(f: Dictionary) -> void:
+	if not f.has("skel"):
+		return
+	var sk: Skeleton3D = f["skel"]
+	var snap: Array = []
+	for i in sk.get_bone_count():
+		snap.append([sk.get_bone_pose_position(i), sk.get_bone_pose_rotation(i)])
+	f["snap"] = snap
 
 
 func _drive_enemy_model(now: float) -> void:
@@ -395,7 +439,7 @@ func _drive_player_model(now: float) -> void:
 	elif player_anim != "" and player_anim.begins_with("strike_") and ap.has_animation("slash"):
 		player_anim = "slash"
 	player_anim = ""
-	if duel.phase == DuelScript.Phase.OPENING and duel.casting:
+	if duel._attack_window() and duel.casting:
 		_pose(player, "cast", minf(now - player_anim_start, 500.0) / 1000.0)
 		return
 	_pose(player, "idle_guard", now / 1000.0, true)

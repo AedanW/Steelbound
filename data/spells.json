@@ -1,5 +1,5 @@
 {
-  "_note": "Directions: N NE E SE S SW W NW. Effects: damage, posture, heal. Shatter is set to 100 (a full break) for testing; it was 20.",
+  "_note": "Directions: N NE E SE S SW W NW. effect: damage or posture; debuff: burn or shock; fx: on-screen effect. Burn + shock on the enemy at once explode. Shatter is set to 100 (a full break) for testing; it was 20.",
   "spells": [
     {
       "name": "Bolt",
@@ -9,7 +9,9 @@
         "NE"
       ],
       "effect": "damage",
-      "amount": 8
+      "amount": 8,
+      "debuff": "shock",
+      "fx": "bolt"
     },
     {
       "name": "Shatter",
@@ -19,17 +21,20 @@
         "E"
       ],
       "effect": "posture",
-      "amount": 100
+      "amount": 100,
+      "fx": "shatter"
     },
     {
-      "name": "Mend",
+      "name": "Fireball",
       "symbol": [
         "NW",
         "S",
         "NE"
       ],
-      "effect": "heal",
-      "amount": 12
+      "effect": "damage",
+      "amount": 6,
+      "debuff": "burn",
+      "fx": "fireball"
     }
   ]
 }

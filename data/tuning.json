@@ -38,5 +38,11 @@
   "stroke_corner_deg": 50,
   "stroke_min_leg_px": 40,
   "spell_leg_tolerance_deg": 40,
-  "settle_after_impact_ms": 80
+  "settle_after_impact_ms": 80,
+  "burn_ms": 4000,
+  "burn_tick_ms": 500,
+  "burn_tick_damage": 1,
+  "shock_ms": 4000,
+  "shock_posture_mult": 1.5,
+  "explode_damage": 20
 }

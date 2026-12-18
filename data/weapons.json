@@ -2,7 +2,29 @@
   "_note": "Placeholder weapon. Every swipe in an opening is a hit; finishing a combo adds its finisher and ends the opening. Directions: N NE E SE S SW W NW.",
   "name": "Training sword",
   "combos": [
-    { "name": "Cross", "symbol": ["N", "E", "S", "W"],    "effect": "damage",  "amount": 10 },
-    { "name": "X",     "symbol": ["NE", "SE", "SW", "NW"], "effect": "posture", "amount": 25 }
+    {
+      "name": "Cross",
+      "symbol": [
+        "N",
+        "E",
+        "S",
+        "W"
+      ],
+      "effect": "damage",
+      "amount": 10,
+      "fx": "slash_plus"
+    },
+    {
+      "name": "X",
+      "symbol": [
+        "NE",
+        "SE",
+        "SW",
+        "NW"
+      ],
+      "effect": "posture",
+      "amount": 25,
+      "fx": "slash_x"
+    }
   ]
 }

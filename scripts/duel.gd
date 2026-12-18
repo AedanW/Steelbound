@@ -6,6 +6,7 @@ signal strike_resolved(dir: int, parried: bool, perfect: bool)
 signal attack_hit(dir: int)
 signal spell_cast(spell_name: String)
 signal fizzled
+signal exploded
 
 ## SETTLE: a strike was parried early; its swing still plays out to impact
 ## before the opening starts.
@@ -30,6 +31,14 @@ var strike_dir := 0
 var windup_start_ms := 0.0
 var impact_ms := 0.0
 var perfects_this_string := 0
+
+# Debuffs on the enemy (clock_ms they run out)
+var burn_until := -1.0
+var next_burn_tick := 0.0
+var shock_until := -1.0
+
+# Short-lived screen effects: {"fx": name, "t0": clock_ms, "dur": ms}
+var effects: Array = []
 
 # The most recently resolved strike, so its swing can finish on screen.
 var last_dir := 0
@@ -57,6 +66,7 @@ var has_3d := false
 var enemy_screen_pos := Vector2.ZERO
 var show_guide := true
 var build_label := "dev build"
+var player_screen_pos := Vector2.ZERO
 var fizzle_read: Array = []  # what a fizzled stroke was read as, shown under "Fizzle"
 
 
@@ -90,6 +100,9 @@ func _reset() -> void:
 	posture = 0.0
 	casting = false
 	cast_input.clear()
+	burn_until = -1.0
+	shock_until = -1.0
+	effects.clear()
 	_enter_pause()
 
 
@@ -131,6 +144,7 @@ func _resolve_strike(parried: bool, perfect: bool) -> void:
 		perfects_this_string += 1 if perfect else 0
 		_add_posture(t("posture_per_perfect") if perfect else t("posture_per_normal"))
 		_flash(Color(1, 0.9, 0.4) if perfect else Color(0.6, 0.8, 1.0), "PERFECT" if perfect else "Parry")
+		add_fx("spark_perfect" if perfect else "spark", 220)
 	else:
 		player_hp -= t("damage_taken_per_hit")
 		_flash(Color(1, 0.2, 0.2), "Hit!")
@@ -165,10 +179,15 @@ func _enter_break() -> void:
 	phase = Phase.BREAK
 	phase_end_ms = clock_ms + t("break_ms")
 	posture = 0.0
+	combo_input.clear()
 	_flash(Color(1, 0.6, 0.1), "POSTURE BREAK")
 
 
 func _add_posture(amount: float) -> void:
+	if phase == Phase.BREAK:
+		return  # already broken; don't restart the break timer
+	if _shocked():
+		amount *= t("shock_posture_mult")
 	posture += amount
 	if posture >= t("posture_max"):
 		_enter_break()
@@ -184,6 +203,8 @@ func _damage_enemy(amount: float) -> void:
 
 func _process(delta: float) -> void:
 	clock_ms += delta * 1000.0 * float(tuning.get("game_speed", 1.0))
+	_tick_debuffs()
+	effects = effects.filter(func(e): return clock_ms < e["t0"] + e["dur"])
 	match phase:
 		Phase.PAUSE:
 			if clock_ms >= phase_end_ms:
@@ -220,17 +241,17 @@ func _unhandled_input(event: InputEvent) -> void:
 				elif phase == Phase.WON or phase == Phase.LOST:
 					_reset()
 			elif not _near_edge(touch_start):
-				if phase == Phase.OPENING:
+				if _attack_window():
 					casting = false
 					cast_input.clear()
 				_on_stroke(v)
 			stroke.clear()
-			if phase == Phase.OPENING:
+			if _attack_window():
 				casting = false
 				cast_input.clear()
 	elif event is InputEventScreenDrag and touch_active:
 		stroke.append(event.position)
-		if phase == Phase.OPENING and not _near_edge(touch_start):
+		if _attack_window() and not _near_edge(touch_start):
 			# Live feedback: once a stroke turns a corner it reads as a spell,
 			# and the closest-fitting spell lights up step by step.
 			var legs := _legs(stroke)
@@ -246,8 +267,12 @@ func _unhandled_input(event: InputEvent) -> void:
 
 ## A finished touch stroke. In an opening, one continuous stroke that turns
 ## enough corners is a spell; anything else is a single flick in its overall direction.
+func _attack_window() -> bool:
+	return phase == Phase.OPENING or phase == Phase.BREAK
+
+
 func _on_stroke(v: Vector2) -> void:
-	if phase == Phase.OPENING:
+	if _attack_window():
 		var legs := _legs(stroke)
 		if legs.size() >= int(t("spell_min_segments")):
 			var m := _match_spell(legs)
@@ -399,21 +424,23 @@ func _on_swipe(dir: int) -> void:
 			else:
 				_weapon_hit(dir)
 		Phase.BREAK:
-			_damage_enemy(t("break_hit_damage"))
-			attack_hit.emit(dir)
-			_flash(Color(1, 0.6, 0.1), "-%d" % int(t("break_hit_damage")))
+			_weapon_hit(dir)
 
 
-## Every swipe in an opening is a hit. Swipes that follow a combo's symbol
-## build toward its finisher; finishing one ends the opening.
+## Every swipe in an opening or a break is a hit. Swipes that follow a combo's
+## symbol build toward its finisher; finishing one ends an opening (a break
+## keeps running).
 func _weapon_hit(dir: int) -> void:
-	_damage_enemy(t("opening_hit_damage"))
+	var broken := phase == Phase.BREAK
+	var dmg := t("break_hit_damage") if broken else t("opening_hit_damage")
+	_damage_enemy(dmg)
 	attack_hit.emit(dir)
-	_flash(Color(1, 1, 1), "-%d" % int(t("opening_hit_damage")))
-	if phase != Phase.OPENING:
+	_flash(Color(1, 0.6, 0.1) if broken else Color(1, 1, 1), "-%d" % int(dmg))
+	if not _attack_window():
 		return
-	_add_posture(t("opening_hit_posture"))
-	if phase != Phase.OPENING:
+	if not broken:
+		_add_posture(t("opening_hit_posture"))
+	if not _attack_window():
 		return
 	combo_input.append(DIR_NAMES[dir])
 	if not _any_prefix(combos, combo_input):
@@ -427,6 +454,7 @@ func _weapon_hit(dir: int) -> void:
 		if sym == combo_input:
 			_apply_effect(cmb["effect"], float(cmb["amount"]))
 			_flash(Color(1, 0.85, 0.4), cmb["name"] + "!")
+			add_fx(cmb.get("fx", "slash_x"), 320)
 			attack_hit.emit(dir)
 			combo_input.clear()
 			if phase == Phase.OPENING:
@@ -486,11 +514,55 @@ func _cast_step(dir: int) -> void:
 func _apply_spell(s: Dictionary) -> void:
 	_apply_effect(s["effect"], float(s["amount"]))
 	_flash(Color(0.5, 0.8, 1.0), s["name"])
+	add_fx(s.get("fx", ""), 450)
 	spell_cast.emit(s["name"])
+	if s.has("debuff"):
+		_apply_debuff(s["debuff"])
 	casting = false
 	cast_input.clear()
 	if phase == Phase.OPENING:
 		_enter_pause(t("after_opening_pause_ms"))
+
+
+# ---------------------------------------------------------------- debuffs
+
+func _burning() -> bool:
+	return clock_ms < burn_until
+
+
+func _shocked() -> bool:
+	return clock_ms < shock_until
+
+
+func _apply_debuff(debuff: String) -> void:
+	if debuff == "burn":
+		if not _burning():
+			next_burn_tick = clock_ms + t("burn_tick_ms")
+		burn_until = clock_ms + t("burn_ms")
+	elif debuff == "shock":
+		shock_until = clock_ms + t("shock_ms")
+	# Fire and lightning together explode: big damage, both cleared.
+	if _burning() and _shocked():
+		burn_until = -1.0
+		shock_until = -1.0
+		_damage_enemy(t("explode_damage"))
+		add_fx("explode", 600)
+		_flash(Color(1, 0.75, 0.3), "EXPLOSION")
+		message_until_ms = clock_ms + 1000
+		exploded.emit()
+
+
+func _tick_debuffs() -> void:
+	if phase == Phase.WON or phase == Phase.LOST:
+		return
+	if _burning() and clock_ms >= next_burn_tick:
+		next_burn_tick += t("burn_tick_ms")
+		_damage_enemy(t("burn_tick_damage"))
+
+
+func add_fx(fx: String, dur_ms: float) -> void:
+	if fx != "":
+		effects.append({"fx": fx, "t0": clock_ms, "dur": dur_ms})
 
 
 func _hint(text: String) -> void:
@@ -564,7 +636,7 @@ func _draw() -> void:
 			var left := (phase_end_ms - clock_ms) / 1000.0
 			info = ("DRAWING  %.1fs" % left) if casting else "OPENING  flick to hit, draw a spell  %.1fs" % left
 		Phase.BREAK:
-			info = "BREAK  swipe to hit  %.1fs" % ((phase_end_ms - clock_ms) / 1000.0)
+			info = ("DRAWING  %.1fs" if casting else "BREAK  flick, combo or spell  %.1fs") % ((phase_end_ms - clock_ms) / 1000.0)
 		Phase.WON:
 			info = "Victory. Tap to restart"
 		Phase.LOST:
@@ -572,7 +644,10 @@ func _draw() -> void:
 	if info != "":
 		draw_string(font, Vector2(0, 150), info, HORIZONTAL_ALIGNMENT_CENTER, size.x, 28)
 
-	if phase == Phase.OPENING:
+	_draw_effects(center, font)
+	_draw_debuffs(size, center, font)
+
+	if _attack_window():
 		_draw_spell_list(size, font)
 		if touch_active and stroke.size() >= 2 and casting:
 			draw_polyline(stroke, Color(0.45, 0.85, 1.0, 0.35), 16.0, true)
@@ -631,3 +706,78 @@ func _bar(pos: Vector2, w: float, frac: float, col: Color, label: String, font: 
 	draw_rect(Rect2(pos, Vector2(w, 18)), Color(1, 1, 1, 0.1))
 	draw_rect(Rect2(pos, Vector2(w * clampf(frac, 0.0, 1.0), 18)), col)
 	draw_string(font, pos + Vector2(0, -6), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 1, 1, 0.7))
+
+
+# ---------------------------------------------------------------- effects
+## Simple 2D placeholder effects drawn over the 3D scene.
+
+func _draw_effects(enemy_at: Vector2, _font: Font) -> void:
+	var hand := player_screen_pos if player_screen_pos != Vector2.ZERO else enemy_at + Vector2(-300, 150)
+	for e in effects:
+		var k := clampf((clock_ms - e["t0"]) / e["dur"], 0.0, 1.0)  # 0 → 1 over its life
+		var fade := 1.0 - k
+		match e["fx"]:
+			"bolt":
+				# Jagged lightning from above into the enemy, flickering
+				var top := enemy_at + Vector2(-40, -420)
+				var pts := PackedVector2Array([top])
+				var seed_i := int(e["t0"]) + int(clock_ms / 40.0)
+				for i in range(1, 8):
+					var p := top.lerp(enemy_at, i / 8.0)
+					p.x += sin(seed_i * 12.9898 + i * 78.233) * 28.0
+					pts.append(p)
+				pts.append(enemy_at)
+				draw_polyline(pts, Color(0.5, 0.8, 1.0, 0.35 * fade), 18.0, true)
+				draw_polyline(pts, Color(0.9, 0.97, 1.0, fade), 4.0, true)
+				draw_circle(enemy_at, 50.0 * (0.6 + k), Color(0.6, 0.85, 1.0, 0.35 * fade))
+			"fireball":
+				# Travels from the player's hand for the first 40%, then bursts
+				if k < 0.4:
+					var p := hand.lerp(enemy_at, k / 0.4)
+					draw_circle(p, 34.0, Color(1.0, 0.45, 0.1, 0.5))
+					draw_circle(p, 20.0, Color(1.0, 0.85, 0.4, 0.95))
+				else:
+					var b := (k - 0.4) / 0.6
+					draw_circle(enemy_at, 40.0 + 110.0 * b, Color(1.0, 0.45, 0.1, 0.45 * (1.0 - b)))
+					draw_circle(enemy_at, 25.0 + 50.0 * b, Color(1.0, 0.85, 0.4, 0.7 * (1.0 - b)))
+			"shatter":
+				for i in 10:
+					var v := Vector2.RIGHT.rotated(i * TAU / 10.0 + 0.3)
+					draw_line(enemy_at + v * (30.0 + 80.0 * k), enemy_at + v * (60.0 + 150.0 * k), Color(0.8, 0.9, 1.0, fade), 5.0, true)
+			"explode":
+				draw_circle(enemy_at, 60.0 + 220.0 * k, Color(1.0, 0.55, 0.15, 0.4 * fade))
+				draw_arc(enemy_at, 80.0 + 260.0 * k, 0, TAU, 48, Color(0.6, 0.85, 1.0, fade), 8.0, true)
+				draw_circle(enemy_at, 70.0 * fade, Color(1, 1, 0.9, 0.9 * fade))
+			"slash_x", "slash_plus":
+				var r := 110.0 * (0.7 + 0.5 * k)
+				var base := 0.25 * PI if e["fx"] == "slash_x" else 0.0
+				for i in 2:
+					var v := Vector2.RIGHT.rotated(base + i * PI / 2.0) * r
+					draw_line(enemy_at - v, enemy_at + v, Color(1, 0.85, 0.45, 0.4 * fade), 22.0, true)
+					draw_line(enemy_at - v, enemy_at + v, Color(1, 1, 0.9, fade), 6.0, true)
+			"spark", "spark_perfect":
+				var at := enemy_at.lerp(hand, 0.45)
+				var col := Color(1, 0.9, 0.4, fade) if e["fx"] == "spark_perfect" else Color(0.8, 0.9, 1.0, fade)
+				for i in 8:
+					var v := Vector2.RIGHT.rotated(i * TAU / 8.0 + 0.2)
+					draw_line(at + v * 12.0 * (1.0 + k), at + v * 50.0 * (0.4 + k), col, 3.0, true)
+
+
+## Burn and shock: flicker on the enemy and timers under the enemy bars.
+func _draw_debuffs(size: Vector2, enemy_at: Vector2, font: Font) -> void:
+	var x := (size.x - size.x * 0.4) / 2.0
+	var y := 132.0
+	if _burning():
+		for i in 5:
+			var a := clock_ms / 90.0 + i * 1.3
+			var p := enemy_at + Vector2(sin(a) * 45.0, -fmod(clock_ms / 6.0 + i * 37.0, 90.0) + 30.0)
+			draw_circle(p, 7.0, Color(1.0, 0.5, 0.1, 0.8))
+		draw_string(font, Vector2(x, y), "BURN %.1fs" % ((burn_until - clock_ms) / 1000.0), HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(1, 0.6, 0.2))
+		x += 150.0
+	if _shocked():
+		var j := int(clock_ms / 60.0)
+		for i in 3:
+			var c := enemy_at + Vector2(sin(j * 3.1 + i * 2.0) * 50.0, cos(j * 1.7 + i) * 60.0)
+			draw_line(c, c + Vector2(14, -10), Color(0.7, 0.9, 1.0, 0.9), 3.0, true)
+			draw_line(c + Vector2(14, -10), c + Vector2(4, 12), Color(0.7, 0.9, 1.0, 0.9), 3.0, true)
+		draw_string(font, Vector2(x, y), "SHOCK %.1fs" % ((shock_until - clock_ms) / 1000.0), HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(0.6, 0.85, 1.0))

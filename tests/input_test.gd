@@ -36,9 +36,26 @@ func _run() -> void:
 	_stroke(C, [UR, DR, UR])
 	_check(d.enemy_hp == hp - 8 and d.phase == d.Phase.PAUSE, "Bolt stroke deals 8 and ends the opening")
 	_open()
-	d.player_hp = 50
+	hp = d.enemy_hp
 	_stroke(C, [UL, DOWN, UR])
-	_check(d.player_hp == 62, "Mend stroke heals 12 (hp %s)" % d.player_hp)
+	_check(d.enemy_hp == hp - 6 and d._burning(), "Fireball deals 6 and burns")
+	# Burn ticks, then Bolt's shock sets off the explosion
+	d.clock_ms += 1000.0
+	d._tick_debuffs()
+	d._tick_debuffs()
+	_check(d.enemy_hp == hp - 6 - 2, "burn ticks 1 per 0.5 s (hp %s)" % d.enemy_hp)
+	d.phase = d.Phase.OPENING
+	d.phase_end_ms = d.clock_ms + 5000
+	hp = d.enemy_hp
+	_stroke(C, [UR, DR, UR])
+	_check(d.enemy_hp == hp - 8 - 20 and not d._burning() and not d._shocked(), "burn + shock explode for 20, both cleared (hp %s -> %s)" % [hp, d.enemy_hp])
+	# Shock alone boosts posture gain
+	d.burn_until = -1.0
+	d._apply_debuff("shock")
+	d.posture = 0
+	d._add_posture(10)
+	_check(d.posture == 15, "shock makes posture gain x1.5 (%s)" % d.posture)
+	d.shock_until = -1.0
 	_open()
 	d.posture = 0
 	_stroke(C, [RIGHT, DL, RIGHT])
@@ -49,9 +66,10 @@ func _run() -> void:
 	_stroke(C, [Vector2(35, -90), Vector2(35, 90), Vector2(35, -90)])
 	_check(d.enemy_hp == hp - 8, "steep zigzag still casts Bolt")
 	_open()
-	d.player_hp = 50
+	d.burn_until = -1.0
 	_stroke(C, [Vector2(-70, -50), Vector2(10, 100), Vector2(70, -60)])
-	_check(d.player_hp == 62, "wide V still casts Mend")
+	_check(d._burning(), "wide V still casts Fireball")
+	d.burn_until = -1.0
 	# A 3-corner stroke that isn't a spell fizzles
 	_open()
 	_stroke(C, [UP, DOWN, UP])
@@ -79,6 +97,19 @@ func _run() -> void:
 	_stroke(C, [LEFT])
 	_stroke(C, [UR, DR, UR])
 	_check(d.enemy_hp == hp - 11, "flick then Bolt (hp %s -> %s)" % [hp, d.enemy_hp])
+	# During a posture break: combos and spells work and the break keeps going
+	_open()
+	d.phase = d.Phase.BREAK
+	hp = d.enemy_hp
+	for v in [UP, RIGHT, DOWN, LEFT]:
+		_stroke(C, [v])
+	_check(d.enemy_hp == hp - 4 * 6 - 10 and d.phase == d.Phase.BREAK, "Cross in a break: 4 break hits + finisher, break continues (hp %s -> %s)" % [hp, d.enemy_hp])
+	hp = d.enemy_hp
+	_stroke(C, [RIGHT, DL, RIGHT])
+	_check(d.phase == d.Phase.BREAK and d.enemy_hp == hp, "Shatter in a break doesn't restart it")
+	_stroke(C, [UR, DR, UR])
+	_check(d.enemy_hp == hp - 8 and d.phase == d.Phase.BREAK, "Bolt in a break")
+	d.shock_until = -1.0
 	# Leftover swipe well before a strike is ignored
 	d.phase = d.Phase.STRING
 	d.strikes_left = 2
@@ -97,6 +128,10 @@ func _run() -> void:
 
 
 func _open() -> void:
+	d.enemy_hp = 100.0
+	d.burn_until = -1.0
+	d.shock_until = -1.0
+	d.posture = 0.0
 	d.phase = d.Phase.OPENING
 	d.phase_end_ms = d.clock_ms + 5000
 	d.casting = false

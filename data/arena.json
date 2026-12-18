@@ -31,5 +31,15 @@
     0.0,
     0.0
   ],
-  "enemy_turn_deg": 15
+  "enemy_turn_deg": 15,
+  "blend_ms": {
+    "idle_guard": 180,
+    "windup": 150,
+    "strike": 0,
+    "stagger": 160,
+    "hit_react": 60,
+    "block": 40,
+    "player_strike": 30,
+    "cast": 100
+  }
 }
