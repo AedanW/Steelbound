@@ -17,12 +17,15 @@ Mostly from an iPhone, testing the web build in Safari and asking for changes by
 | `data/spells.json` | Spell symbols (N NE E SE S SW W NW) and effects |
 | `data/weapons.json` | Placeholder weapon combos and finishers |
 | `data/arena.json` | Camera, fighter positions, placeholder animation timing |
+| `data/models.json` | Which rigged GLB replaces each mannequin, plus scale and facing |
+| `models/` | Rigged character GLBs and the animation brief (`models/README.md`) |
 | `scripts/duel.gd` | Combat state machine, input, 2D HUD |
 | `scripts/arena.gd` | 3D arena: camera, primitive mannequins, poses driven by duel state |
 | `scenes/main.tscn` | Main scene |
 | `tests/sim_test.gd` | Headless bot test |
 | `tests/input_test.gd` | Drives spells (drawn strokes), flicks and combos through simulated touch |
-| `tests/screenshots.gd` | Renders still frames of set poses for visual checks |
+| `tests/screenshots.gd` | Renders still frames of set poses; add `--fake-models` to test the model loader |
+| `tests/fake_fighter.gd` | Stand-in rigged model with every expected clip |
 
 ## Rules
 

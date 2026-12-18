@@ -18,6 +18,12 @@ var player_pose_dir := Vector3.ZERO
 var player_flinch_until := -1.0
 var enemy_flinch_until := -1.0
 
+# Rigged models (optional). Tests can set models_override before _ready.
+var models_cfg: Dictionary = {}
+var models_override: Dictionary = {}
+var player_anim := ""
+var player_anim_start := 0.0
+
 
 func _ready() -> void:
 	cfg = duel._load_json("res://data/arena.json")
@@ -26,6 +32,9 @@ func _ready() -> void:
 	var to_enemy := -_v3("player_pos")
 	enemy = _make_fighter(Color(0.72, 0.28, 0.32), Vector3.ZERO, atan2(-to_enemy.x, -to_enemy.z))
 	player = _make_fighter(Color(0.35, 0.55, 0.85), _v3("player_pos"), atan2(to_enemy.x, to_enemy.z))
+	models_cfg = duel._load_json("res://data/models.json")
+	for side in ["enemy", "player"]:
+		_attach_model(enemy if side == "enemy" else player, side)
 	duel.has_3d = true
 	duel.strike_resolved.connect(_on_strike_resolved)
 	duel.attack_hit.connect(_on_attack_hit)
@@ -235,6 +244,11 @@ func _process(delta: float) -> void:
 	var glow := 2.5 if (duel.phase == Ph.OPENING and duel.casting) else 0.15
 	(player["blade_mat"] as StandardMaterial3D).emission_energy_multiplier = glow
 
+	if enemy.has("anim"):
+		_drive_enemy_model(now)
+	if player.has("anim"):
+		_drive_player_model(now)
+
 	# Hand the enemy's on-screen position to the HUD for the guide line
 	duel.enemy_screen_pos = camera.unproject_position(Vector3(0, 1.35, 0))
 
@@ -247,8 +261,10 @@ func _on_strike_resolved(dir: int, parried: bool, _perfect: bool) -> void:
 		# Block on the side the strike came from
 		player_pose_dir = (_dir_world(dir) * 0.9 + Vector3(0, 0.2, -0.7)).normalized()
 		player_pose_until = now + c("player_parry_pose_ms")
+		_start_player_anim("block_" + DuelScript.DIR_NAMES[dir])
 	else:
 		player_flinch_until = now + c("flinch_ms")
+		_start_player_anim("hit_react")
 
 
 func _on_attack_hit(dir: int) -> void:
@@ -256,8 +272,104 @@ func _on_attack_hit(dir: int) -> void:
 	player_pose_dir = (_dir_world(dir) + Vector3(0, 0, -1.2)).normalized()
 	player_pose_until = now + c("player_attack_pose_ms")
 	enemy_flinch_until = now + 120
+	_start_player_anim("slash")
 
 
 func _on_spell_cast(spell_name: String) -> void:
 	if spell_name != "Mend":
 		enemy_flinch_until = duel.clock_ms + 150
+
+
+# ---------------------------------------------------------------- rigged models
+## Models are posed by seeking their clips against the duel clock, never by
+## free-running playback, so wind-ups and impacts stay locked to the combat
+## timing (and to game_speed).
+
+func _attach_model(f: Dictionary, side: String) -> void:
+	var entry: Dictionary = models_override.get(side, models_cfg.get(side, {}))
+	var scene: PackedScene = entry.get("scene")
+	if scene == null:
+		var path: String = entry.get("path", "")
+		if path == "" or not ResourceLoader.exists(path):
+			return
+		scene = load(path)
+	var root: Node3D = f["root"]
+	for child in root.get_children():
+		(child as Node3D).visible = false  # hide the mannequin
+	var model: Node3D = scene.instantiate()
+	model.scale = Vector3.ONE * float(entry.get("scale", 1.0))
+	model.rotation_degrees.y = float(entry.get("yaw_deg", 0.0))
+	root.add_child(model)
+	var players := model.find_children("*", "AnimationPlayer", true, false)
+	if players.is_empty():
+		push_warning("%s model has no AnimationPlayer; showing it unanimated" % side)
+		return
+	var ap: AnimationPlayer = players[0]
+	ap.speed_scale = 0.0
+	f["anim"] = ap
+	f["model"] = model
+
+
+## Show `anim` at `pos_s` seconds. Missing clips fall back to idle_guard.
+func _pose(f: Dictionary, anim: String, pos_s: float, loop := false) -> void:
+	var ap: AnimationPlayer = f["anim"]
+	if not ap.has_animation(anim):
+		if anim == "idle_guard" or not ap.has_animation("idle_guard"):
+			return
+		anim = "idle_guard"
+		loop = true
+	var length := ap.get_animation(anim).length
+	pos_s = fposmod(pos_s, length) if loop else clampf(pos_s, 0.0, length)
+	if ap.current_animation != anim:
+		ap.play(anim)
+		ap.speed_scale = 0.0
+	ap.seek(pos_s, true)
+
+
+func _drive_enemy_model(now: float) -> void:
+	var Ph = DuelScript.Phase
+	var t_s := now / 1000.0
+	if duel.phase == Ph.BREAK:
+		_pose(enemy, "stagger", t_s, true)
+		return
+	if duel.phase == Ph.STRING and now >= duel.windup_start_ms:
+		var dname: String = DuelScript.DIR_NAMES[duel.strike_dir]
+		var impact_s := float(models_cfg.get("strike_impact_s", 0.12))
+		var strike_start: float = duel.impact_ms - impact_s * 1000.0
+		if now < strike_start:
+			# Reach the held wind-up pose early, then hold it until the swing.
+			var span: float = maxf(strike_start - duel.windup_start_ms, 1.0)
+			var p := clampf((now - duel.windup_start_ms) / (span * c("windup_reach")), 0.0, 1.0)
+			var ap: AnimationPlayer = enemy["anim"]
+			var clip := "windup_" + dname
+			var length := ap.get_animation(clip).length if ap.has_animation(clip) else 0.5
+			_pose(enemy, clip, p * length)
+			return
+		var into := (now - strike_start) / 1000.0
+		var strike := "strike_" + dname
+		var ap2: AnimationPlayer = enemy["anim"]
+		if ap2.has_animation(strike) and into <= ap2.get_animation(strike).length:
+			_pose(enemy, strike, into)
+			return
+	if now < enemy_flinch_until:
+		_pose(enemy, "hit_react", (now - (enemy_flinch_until - 150.0)) / 1000.0)
+		return
+	_pose(enemy, "idle_guard", t_s, true)
+
+
+func _start_player_anim(anim: String) -> void:
+	player_anim = anim
+	player_anim_start = duel.clock_ms
+
+
+func _drive_player_model(now: float) -> void:
+	var ap: AnimationPlayer = player["anim"]
+	var into := (now - player_anim_start) / 1000.0
+	if player_anim != "" and ap.has_animation(player_anim) and into <= ap.get_animation(player_anim).length:
+		_pose(player, player_anim, into)
+		return
+	player_anim = ""
+	if duel.phase == DuelScript.Phase.OPENING and duel.casting:
+		_pose(player, "cast", minf(now - player_anim_start, 500.0) / 1000.0)
+		return
+	_pose(player, "idle_guard", now / 1000.0, true)

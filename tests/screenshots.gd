@@ -11,10 +11,16 @@ var out_dir := "/tmp/shots"
 
 func _init() -> void:
 	var args := OS.get_cmdline_user_args()
-	if args.size() > 0:
+	if args.size() > 0 and not args[0].begins_with("--"):
 		out_dir = args[0]
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	main = load("res://scenes/main.tscn").instantiate()
+	if "--fake-models" in args:
+		var Fake = load("res://tests/fake_fighter.gd")
+		main.models_override = {
+			"enemy": {"scene": Fake.build(Color(0.8, 0.3, 0.3))},
+			"player": {"scene": Fake.build(Color(0.3, 0.5, 0.9))},
+		}
 	root.add_child(main)
 	duel = main.get_node("HUD/Duel")
 	duel.set_process(false)
@@ -22,11 +28,11 @@ func _init() -> void:
 	# name, phase, strike dir, ms into wind-up (or -1), guide on
 	shots = [
 		["guard", 0, 0, -1, true],
-		["windup_N_guide", 1, 6, 420, true],
-		["windup_N", 1, 6, 420, false],
-		["windup_E", 1, 0, 420, false],
-		["windup_SW", 1, 3, 420, false],
-		["windup_NW", 1, 5, 420, false],
+		["windup_N_guide", 1, 6, 330, true],
+		["windup_N", 1, 6, 330, false],
+		["windup_E", 1, 0, 330, false],
+		["windup_SW", 1, 3, 330, false],
+		["windup_NW", 1, 5, 330, false],
 		["swing_E", 1, 0, 540, false],
 		["opening", 2, 0, -1, false],
 		["opening_cast", 2, 0, -1, false],

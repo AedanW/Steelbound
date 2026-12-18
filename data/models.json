@@ -1,0 +1,6 @@
+{
+  "_note": "Rigged character models. When a file exists it replaces that side's mannequin; otherwise the mannequin stays. See models/README.md for the animation list.",
+  "enemy":  { "path": "res://models/orc.glb",    "scale": 1.0, "yaw_deg": 0 },
+  "player": { "path": "res://models/bandit.glb", "scale": 1.0, "yaw_deg": 0 },
+  "strike_impact_s": 0.12
+}
