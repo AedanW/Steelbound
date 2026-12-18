@@ -1,0 +1,11 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://models/elven_mage.glb" id="1_body"]
+[ext_resource type="PackedScene" path="res://models/weapons/crescent_staff.glb" id="2_weapon"]
+
+[node name="elven_mage" instance=ExtResource("1_body")]
+
+[node name="WeaponMount" type="BoneAttachment3D" parent="Rig/Skeleton3D"]
+bone_name = "Socket_HandR"
+
+[node name="Equipment" parent="Rig/Skeleton3D/WeaponMount" instance=ExtResource("2_weapon")]

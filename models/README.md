@@ -31,3 +31,26 @@ Player animations (exact names):
 - slash: 0.3 s generic attack swing
 - cast: 0.5 s, free hand raised
 ```
+
+## Weathered fighters
+
+The original two GLBs still include their equipped weapons for the current duel loader. Each has one non-skinned weapon mesh on a named child joint of RightHand. The bandit exposes Shortsword and the orc exposes BattleAxe. Hide that weapon before equipping a separate GLB via a socket.
+
+The three additional characters ship unarmed as GLBs. Open the paired Godot scene to preview the equipped fighter. The scenes add a BoneAttachment3D by bone name, so reordering joints does not change the grip.
+
+| Character | Equipped scene | Weapon |
+| --- | --- | --- |
+| Dwarf bandit | `dwarf_bandit.tscn` | Dagger |
+| Elven mage | `elven_mage.tscn` | Crescent staff |
+| Human knight | `human_knight.tscn` | Shortsword |
+
+The scenes can be supplied as an enemy PackedScene through the arena's models_override. The three fighters are not registered in the enemy picker. Their attacks use one-handed blockout timing. The greatsword and spear are props pending two-hand animations.
+
+- On every skeleton, look up `Socket_HandR`, `Socket_HandL`, `Socket_Back`, `Socket_Hip`, `Socket_Head` and `Socket_Chest` with find_bone. Each character has the same 29 combat clips.
+- Body, Cloth_*, Armour_* and optional Mark_* meshes share a rig. These are fitted layers. Hiding a layer can reveal openings in the underlying mesh.
+- Each character embeds a 1024 × 1024 wear texture. Vertex colours carry the base palette, ambient shading and mud. Godot may extract a *_TrailWear.png file during import. The GLB contains the source texture.
+- Weapon GLBs in `weapons/` use the grip as their origin, +Y along the shaft and +Z toward the edge. Base and Tip mark the striking section. The greatsword and spear add Grip_Off. The matching transparent 384 × 384 icons are in `weapons/icons/`.
+
+[Lineup](review/Steelbound-Lineup.jpg) · [Wear comparison](review/Steelbound-Wear.jpg) · [Wind-up silhouettes](review/Steelbound-Windups.png)
+
+The review images were rendered from the GLBs. The silhouettes use the arena camera projection and common reference weapons for comparison. They exclude the foreground player and UI.
