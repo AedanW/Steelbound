@@ -23,3 +23,7 @@ Keyboard: Q W E / A D / Z X C for directions, S or Space to cast.
 - Swipes that start within `edge_margin_px` of the left or right edge are ignored, so Safari's back gesture doesn't eat them. Keep this when adding UI.
 - The web export runs without threads, so it works on GitHub Pages and iPhone Safari with no special server headers.
 - Native builds (iOS via TestFlight, Android, desktop) use the same project with a different export preset; not set up yet.
+
+## Testing
+
+`godot --headless -s tests/sim_test.gd` runs two bots through a duel: one that never parries (should lose) and one that parries perfectly and casts Bolt (should win).
