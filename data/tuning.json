@@ -77,5 +77,5 @@
   "orc_ability_cooldown_fights": 3,
   "feint_switch_frac": 0.55,
   "spellblade_window_ms": 1500,
-  "hud_scrim_alpha": 0.0
+  "hud_outline_px": 2.0
 }

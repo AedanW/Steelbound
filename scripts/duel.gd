@@ -127,6 +127,7 @@ var enemy_screen_pos := Vector2.ZERO
 var show_guide := true
 var look_mode := 0
 const LOOK_NAMES := ["Toon", "Plain"]
+const HUD_OUTLINE := Color(0.08, 0.03, 0.07, 0.85)  # dark plum, never pure black
 var build_label := "dev build"
 var player_screen_pos := Vector2.ZERO
 var fizzle_read: Array = []  # what a fizzled stroke was read as, shown under "Fizzle"
@@ -1383,17 +1384,17 @@ func _draw() -> void:
 	_bar(Vector2((size.x - ebw) / 2.0, 88), ebw, posture / t("posture_max"), Color(1, 0.7, 0.2), "Posture", font)
 	_bar(Vector2(48, size.y - 70), size.x * 0.3, player_hp / pmax(), Color(0.3, 0.8, 0.5), _player_label(), font)
 
-	draw_string(font, Vector2(48, size.y - 22), build_label, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1, 1, 1, 0.35))
+	_text(font, Vector2(48, size.y - 22), build_label, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1, 1, 1, 0.35))
 
 	# Guide toggle button
 	var g := _guide_toggle_rect()
 	draw_rect(g, Color(1, 1, 1, 0.12 if show_guide else 0.05))
-	draw_string(font, g.position + Vector2(0, g.size.y * 0.62), "Guide " + ("ON" if show_guide else "OFF"), HORIZONTAL_ALIGNMENT_CENTER, g.size.x, 20, Color(1, 1, 1, 0.8 if show_guide else 0.45))
+	_text(font, g.position + Vector2(0, g.size.y * 0.62), "Guide " + ("ON" if show_guide else "OFF"), HORIZONTAL_ALIGNMENT_CENTER, g.size.x, 20, Color(1, 1, 1, 0.8 if show_guide else 0.45))
 	if _has_look():
 		var lr := _look_toggle_rect()
 		var plain := look_mode == LOOK_NAMES.size() - 1
 		draw_rect(lr, Color(1, 1, 1, 0.05 if plain else 0.12))
-		draw_string(font, lr.position + Vector2(0, lr.size.y * 0.62), LOOK_NAMES[look_mode], HORIZONTAL_ALIGNMENT_CENTER, lr.size.x, 18, Color(1, 1, 1, 0.45 if plain else 0.8))
+		_text(font, lr.position + Vector2(0, lr.size.y * 0.62), LOOK_NAMES[look_mode], HORIZONTAL_ALIGNMENT_CENTER, lr.size.x, 18, Color(1, 1, 1, 0.45 if plain else 0.8))
 
 	# Phase info
 	var info := ""
@@ -1410,7 +1411,7 @@ func _draw() -> void:
 		Phase.LOST:
 			info = "Defeated. Tap to continue" if run_mode else "Defeated. Tap to choose a bounty"
 	if info != "":
-		draw_string(font, Vector2(0, 150), info, HORIZONTAL_ALIGNMENT_CENTER, size.x, 28)
+		_text(font, Vector2(0, 150), info, HORIZONTAL_ALIGNMENT_CENTER, size.x, 28)
 
 	_draw_effects(center, font)
 	_draw_debuffs(size, center, font)
@@ -1427,7 +1428,7 @@ func _draw() -> void:
 			draw_polyline(stroke, Color(0.75, 0.95, 1.0, 0.95), 5.0, true)
 
 	if clock_ms < message_until_ms:
-		draw_string(font, Vector2(center.x - 300, center.y + 140), message, HORIZONTAL_ALIGNMENT_CENTER, 600, 40, flash_color)
+		_text(font, Vector2(center.x - 300, center.y + 140), message, HORIZONTAL_ALIGNMENT_CENTER, 600, 40, flash_color)
 		if message == "Fizzle" and not fizzle_read.is_empty():
 			var x0 := center.x - (fizzle_read.size() - 1) * 25.0
 			for i in fizzle_read.size():
@@ -1444,7 +1445,7 @@ func _draw() -> void:
 	# The game is landscape; ask portrait players to turn the phone.
 	if size.x < size.y:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.05, 0.05, 0.08, 0.92))
-		draw_string(font, Vector2(0, size.y / 2.0), "Turn your phone sideways", HORIZONTAL_ALIGNMENT_CENTER, size.x, 36)
+		_text(font, Vector2(0, size.y / 2.0), "Turn your phone sideways", HORIZONTAL_ALIGNMENT_CENTER, size.x, 36)
 
 
 ## Spells top left (blue), the weapon and its break combos on the right
@@ -1460,8 +1461,7 @@ func _draw_panels(size: Vector2, font: Font) -> void:
 	var longest := 0
 	for sp in spells:
 		longest = max(longest, (sp["symbol"] as Array).size())
-	_scrim(Rect2(14, 10, 150 + (longest - 1) * 34 + 30, 60 + spells.size() * 29 - 12))
-	draw_string(font, Vector2(30, 34), head, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(blue, 0.8 * spell_dim))
+	_text(font, Vector2(30, 34), head, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(blue, 0.8 * spell_dim))
 	# Compact rows so the last spell clears the player's head (about y 240).
 	_draw_move_list(spells, cast_input, casting, casting, 60, 30, 150, 34, 11.0, font, blue, spell_dim, false, 29.0, 19)
 	# Weapon: name, style, break combos (usable in breaks)
@@ -1472,30 +1472,18 @@ func _draw_panels(size: Vector2, font: Font) -> void:
 	var combo_len := 0
 	for cb in combos:
 		combo_len = max(combo_len, (cb["symbol"] as Array).size())
-	_scrim(Rect2(x - 16, top, max(360.0 - 30.0, 126.0 + combo_len * 40.0), y + 110 + combos.size() * 36 - 14 - top))
-	draw_string(font, Vector2(x, y), str(wpn.get("name", "")).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 26, gold)
-	draw_string(font, Vector2(x, y + 24), str(wpn.get("style", "")), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1, 1, 1, 0.55))
+	_text(font, Vector2(x, y), str(wpn.get("name", "")).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 26, gold)
+	_text(font, Vector2(x, y + 24), str(wpn.get("style", "")), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1, 1, 1, 0.55))
 	var wtr: Array = wpn.get("traits", [])
 	if not wtr.is_empty():
 		var tn: Dictionary = kit.get("trait_names", {})
-		draw_string(font, Vector2(x, y - 30), "Traits: " + ", ".join(wtr.map(func(id): return tn.get(id, id))), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(gold, 0.8))
+		_text(font, Vector2(x, y - 30), "Traits: " + ", ".join(wtr.map(func(id): return tn.get(id, id))), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(gold, 0.8))
 	if swap_bonus_armed:
-		draw_string(font, Vector2(x, y + 46), "First combo after swap +%d%%" % int(round((t("swap_bonus_mult") - 1.0) * 100)), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(gold, 0.9))
+		_text(font, Vector2(x, y + 46), "First combo after swap +%d%%" % int(round((t("swap_bonus_mult") - 1.0) * 100)), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(gold, 0.9))
 	var combo_dim := 1.0 if phase == Phase.BREAK else 0.4
-	draw_string(font, Vector2(x, y + 78), "BREAK COMBOS  start anywhere, loop", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(gold, 0.8 * combo_dim))
+	_text(font, Vector2(x, y + 78), "BREAK COMBOS  start anywhere, loop", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(gold, 0.8 * combo_dim))
 	_draw_move_list(combos, combo_input, not casting, false, y + 110, x, x + 110, 40, 13.0, font, gold, combo_dim, true)
 	_draw_buttons(size, font)
-
-
-## Soft dark panel behind HUD text so it stays readable over bright scenery.
-func _scrim(r: Rect2) -> void:
-	var a := t("hud_scrim_alpha")
-	if a <= 0.0:
-		return
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.06, 0.03, 0.08, a)
-	sb.set_corner_radius_all(12)
-	draw_style_box(sb, r)
 
 
 ## A list of named arrow symbols. Steps entered so far light up on every entry
@@ -1510,7 +1498,7 @@ func _draw_move_list(list: Array, input: Array, active: bool, fade_others: bool,
 		if not active and not fade_others and casting:
 			row_alpha = 0.35
 		row_alpha *= dim
-		draw_string(font, Vector2(name_x, y + 7), item["name"], HORIZONTAL_ALIGNMENT_LEFT, -1, name_size, Color(1, 1, 1, 0.85 * row_alpha))
+		_text(font, Vector2(name_x, y + 7), item["name"], HORIZONTAL_ALIGNMENT_LEFT, -1, name_size, Color(1, 1, 1, 0.85 * row_alpha))
 		for i in sym.size():
 			var done := active and matching and posmod(i - off, sym.size()) < n
 			var col := Color(hi, dim) if done else Color(1, 1, 1, 0.7 * row_alpha)
@@ -1541,8 +1529,8 @@ func _draw_buttons(_size: Vector2, font: Font) -> void:
 			var k := clampf(1.0 - (swap_ready_ms - clock_ms) / maxf(t("swap_cooldown_ms"), 1.0), 0.0, 1.0)
 			draw_rect(Rect2(r.position + Vector2(0, r.size.y - 5), Vector2(r.size.x * k, 5)), Color(1, 1, 1, 0.35))
 		draw_rect(r, Color(1, 1, 1, 0.35 if ready else 0.15), false, 2.0)
-		draw_string(font, r.position + Vector2(0, 24), "SWAP TO", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 14, Color(1, 1, 1, 0.6 if ready else 0.3))
-		draw_string(font, r.position + Vector2(0, 50), str(_other_weapon().get("name", "")), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 20, Color(1, 1, 1, 0.95 if ready else 0.4))
+		_text(font, r.position + Vector2(0, 24), "SWAP TO", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 14, Color(1, 1, 1, 0.6 if ready else 0.3))
+		_text(font, r.position + Vector2(0, 50), str(_other_weapon().get("name", "")), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 20, Color(1, 1, 1, 0.95 if ready else 0.4))
 	_draw_race_button(font)
 	# Human combo bar: fills as a button; tap to spend
 	if _is_human():
@@ -1560,8 +1548,8 @@ func _draw_buttons(_size: Vector2, font: Font) -> void:
 		elif frac >= 1.0:
 			value = "FULL"
 		draw_rect(b, Color(gold, 0.7 if (frac > 0 or empowered > 0) else 0.3), false, 2.0)
-		draw_string(font, b.position + Vector2(0, 24), label, HORIZONTAL_ALIGNMENT_CENTER, b.size.x, 14, Color(1, 1, 1, 0.7))
-		draw_string(font, b.position + Vector2(0, 50), value, HORIZONTAL_ALIGNMENT_CENTER, b.size.x, 22, Color(1, 1, 1, 0.95))
+		_text(font, b.position + Vector2(0, 24), label, HORIZONTAL_ALIGNMENT_CENTER, b.size.x, 14, Color(1, 1, 1, 0.7))
+		_text(font, b.position + Vector2(0, 50), value, HORIZONTAL_ALIGNMENT_CENTER, b.size.x, 22, Color(1, 1, 1, 0.95))
 
 
 func _menu_card(i: int) -> Rect2:
@@ -1578,18 +1566,18 @@ func _menu_card(i: int) -> Rect2:
 
 func _draw_menu(size: Vector2, font: Font) -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0.04, 0.04, 0.06, 0.82))
-	draw_string(font, Vector2(0, size.y * 0.15), "Practice duels", HORIZONTAL_ALIGNMENT_CENTER, size.x, 40)
+	_text(font, Vector2(0, size.y * 0.15), "Practice duels", HORIZONTAL_ALIGNMENT_CENTER, size.x, 40)
 	for i in enemies.size():
 		var r := _menu_card(i)
 		var e: Dictionary = enemies[i]
 		draw_rect(r, Color(1, 1, 1, 0.08))
 		draw_rect(r, Color(1, 0.8, 0.4, 0.7), false, 2.0)
-		draw_string(font, r.position + Vector2(0, 40), str(e.get("name", e.get("id", ""))), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 26, Color(1, 0.85, 0.5))
+		_text(font, r.position + Vector2(0, 40), str(e.get("name", e.get("id", ""))), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 26, Color(1, 0.85, 0.5))
 		draw_multiline_string(font, r.position + Vector2(16, 76), str(e.get("blurb", "")), HORIZONTAL_ALIGNMENT_CENTER, r.size.x - 32, 17, 3, Color(1, 1, 1, 0.75))
 	var m := _map_button_rect()
 	draw_rect(m, Color(1, 0.8, 0.4, 0.15))
 	draw_rect(m, Color(1, 0.8, 0.4, 0.8), false, 2.0)
-	draw_string(font, m.position + Vector2(0, m.size.y / 2.0 + 9), "Back to the map", HORIZONTAL_ALIGNMENT_CENTER, m.size.x, 24, Color(1, 1, 1, 0.9))
+	_text(font, m.position + Vector2(0, m.size.y / 2.0 + 9), "Back to the map", HORIZONTAL_ALIGNMENT_CENTER, m.size.x, 24, Color(1, 1, 1, 0.9))
 
 
 func _map_button_rect() -> Rect2:
@@ -1630,15 +1618,29 @@ func _draw_qte(center: Vector2) -> void:
 func _draw_arrow(c: Vector2, dir: int, r: float, col: Color, width: float) -> void:
 	var v := Vector2.RIGHT.rotated(dir * PI / 4.0)
 	var tip := c + v * r
-	draw_line(c - v * r, tip, col, width, true)
-	draw_line(tip, tip - v.rotated(0.6) * r * 0.7, col, width, true)
-	draw_line(tip, tip - v.rotated(-0.6) * r * 0.7, col, width, true)
+	var segs := [[c - v * r, tip], [tip, tip - v.rotated(0.6) * r * 0.7], [tip, tip - v.rotated(-0.6) * r * 0.7]]
+	var o := t("hud_outline_px")
+	if o > 0.0:  # dark under-stroke so arrows read over bright scenery
+		var oc := Color(HUD_OUTLINE, HUD_OUTLINE.a * minf(1.0, col.a * 2.0))
+		for sg in segs:
+			draw_line(sg[0], sg[1], oc, width + o * 2.0, true)
+	for sg in segs:
+		draw_line(sg[0], sg[1], col, width, true)
+
+
+## draw_string with a thin dark outline (tuning hud_outline_px) so HUD text
+## reads over bright scenery. Dimmed text keeps a stronger outline than fill.
+func _text(font: Font, pos: Vector2, text: String, align := HORIZONTAL_ALIGNMENT_LEFT, width := -1.0, size := 16, col := Color.WHITE) -> void:
+	var o := int(round(t("hud_outline_px") * 2.0))
+	if o > 0:
+		draw_string_outline(font, pos, text, align, width, size, o, Color(HUD_OUTLINE, HUD_OUTLINE.a * minf(1.0, col.a * 2.0)))
+	draw_string(font, pos, text, align, width, size, col)
 
 
 func _bar(pos: Vector2, w: float, frac: float, col: Color, label: String, font: Font) -> void:
 	draw_rect(Rect2(pos, Vector2(w, 18)), Color(1, 1, 1, 0.1))
 	draw_rect(Rect2(pos, Vector2(w * clampf(frac, 0.0, 1.0), 18)), col)
-	draw_string(font, pos + Vector2(0, -6), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 1, 1, 0.7))
+	_text(font, pos + Vector2(0, -6), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 1, 1, 0.7))
 
 
 # ---------------------------------------------------------------- effects
@@ -1725,7 +1727,7 @@ func _draw_debuffs(size: Vector2, enemy_at: Vector2, font: Font) -> void:
 			var a := clock_ms / 90.0 + i * 1.3
 			var p := enemy_at + Vector2(sin(a) * 45.0, -fmod(clock_ms / 6.0 + i * 37.0, 90.0) + 30.0)
 			draw_circle(p, 7.0, Color(1.0, 0.5, 0.1, 0.8))
-		draw_string(font, Vector2(x, y), "BURN %.1fs" % ((burn_until - clock_ms) / 1000.0), HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(1, 0.6, 0.2))
+		_text(font, Vector2(x, y), "BURN %.1fs" % ((burn_until - clock_ms) / 1000.0), HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(1, 0.6, 0.2))
 		x += 150.0
 	if _shocked():
 		var j := int(clock_ms / 60.0)
@@ -1733,7 +1735,7 @@ func _draw_debuffs(size: Vector2, enemy_at: Vector2, font: Font) -> void:
 			var c := enemy_at + Vector2(sin(j * 3.1 + i * 2.0) * 50.0, cos(j * 1.7 + i) * 60.0)
 			draw_line(c, c + Vector2(14, -10), Color(0.7, 0.9, 1.0, 0.9), 3.0, true)
 			draw_line(c + Vector2(14, -10), c + Vector2(4, 12), Color(0.7, 0.9, 1.0, 0.9), 3.0, true)
-		draw_string(font, Vector2(x, y), "SHOCK %.1fs" % ((shock_until - clock_ms) / 1000.0), HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(0.6, 0.85, 1.0))
+		_text(font, Vector2(x, y), "SHOCK %.1fs" % ((shock_until - clock_ms) / 1000.0), HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(0.6, 0.85, 1.0))
 
 
 # ---------------------------------------------------------------- run HUD
@@ -1803,5 +1805,5 @@ func _draw_race_button(font: Font) -> void:
 	draw_rect(b, Color(1, 1, 1, 0.06))
 	draw_rect(Rect2(b.position, Vector2(b.size.x * clampf(frac, 0.0, 1.0), b.size.y)), Color(col, 0.35))
 	draw_rect(b, Color(col, 0.85 if ready else 0.35), false, 2.0)
-	draw_string(font, b.position + Vector2(0, 24), label, HORIZONTAL_ALIGNMENT_CENTER, b.size.x, 14, Color(1, 1, 1, 0.7))
-	draw_string(font, b.position + Vector2(0, 50), value, HORIZONTAL_ALIGNMENT_CENTER, b.size.x, 20, Color(1, 1, 1, 0.95 if ready else 0.5))
+	_text(font, b.position + Vector2(0, 24), label, HORIZONTAL_ALIGNMENT_CENTER, b.size.x, 14, Color(1, 1, 1, 0.7))
+	_text(font, b.position + Vector2(0, 50), value, HORIZONTAL_ALIGNMENT_CENTER, b.size.x, 20, Color(1, 1, 1, 0.95 if ready else 0.5))
