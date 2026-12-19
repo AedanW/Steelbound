@@ -58,6 +58,7 @@ func _init() -> void:
 		["veteran_break", 3, 0, -1, false],
 		["tripo_guard", 0, 0, -1, false],
 		["tripo_windup_N", 1, 6, 330, false],
+		["tripo_painted", 0, 0, -1, false],
 		["tripo_plain", 1, 6, 330, false],
 		["menu", 7, 0, -1, false],
 		["map_overview", 7, 0, -1, false],
@@ -131,7 +132,7 @@ func _process(_delta: float) -> bool:
 				if duel.enemies[k]["id"] == "orc_tripo":
 					duel.choose_enemy(k)
 		if s[0].begins_with("tripo"):
-			var want_look := 1 if s[0] == "tripo_plain" else 0  # Toon, or Plain
+			var want_look: int = {"tripo_plain": 2, "tripo_painted": 1}.get(s[0], 0)  # Toon, Painted or Plain
 			if duel.look_mode != want_look:
 				duel.look_mode = want_look
 				duel.look_changed.emit(want_look)

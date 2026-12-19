@@ -15,7 +15,7 @@ signal duel_finished(won: bool, player_hp: float)
 signal map_requested
 ## The player's weapons changed (a run kit or back to the practice loadout).
 signal loadout_changed
-signal look_changed(mode: int)  # 0 toon, 1 plain (models with a "look")
+signal look_changed(mode: int)  # 0 toon, 1 painted, 2 plain (models with a "look")
 
 ## SETTLE: a strike was parried early; its swing still plays out to impact
 ## before the opening starts.
@@ -126,7 +126,7 @@ var has_3d := false
 var enemy_screen_pos := Vector2.ZERO
 var show_guide := true
 var look_mode := 0
-const LOOK_NAMES := ["Toon", "Plain"]
+const LOOK_NAMES := ["Toon", "Painted", "Plain"]
 const HUD_OUTLINE := Color(0.08, 0.03, 0.07, 0.85)  # dark plum, never pure black
 var build_label := "dev build"
 var player_screen_pos := Vector2.ZERO

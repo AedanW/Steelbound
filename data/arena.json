@@ -93,5 +93,10 @@
       0.5,
       0.66
     ]
+  },
+  "painted_look": {
+    "_note": "Overrides on ink_look for the \"Painted\" look: the texture as painted (its drawn ink shadows and muscle lines kept), no shader shadow edge, with the ink outline and glow.",
+    "delight": 0.0,
+    "threshold": -1.0
   }
 }

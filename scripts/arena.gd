@@ -475,9 +475,11 @@ func _attach_entry(f: Dictionary, entry: Dictionary, side: String) -> void:
 ## and optional glow (entry "glow_mask": R eyes, G bone, B cloth; "eyes": eye
 ## points in mesh space for glow sprites). Numbers in arena.json "ink_look".
 ## The HUD's Look button switches look_mode: 0 toon (ink_look's numbers with
-## toon_look's overrides: painted shadows lifted, the shader shades), 1 plain.
+## toon_look's overrides: painted shadows lifted, the shader shades), 1 painted
+## (painted_look's overrides: the texture as painted, no shader shadow, with the
+## outline and glow), 2 plain (the model's own material).
 var look_mode := 0
-var ink_parts: Array = []  # {mi, surface, toon}
+var ink_parts: Array = []  # {mi, surface, toon, painted}
 var ink_extras: Array = []  # eye glow sprites, hidden in plain mode
 var eye_follow: Array = []  # {node, sk, v, bones, weights, binds}: sprites skinned like the face under them
 
@@ -487,6 +489,7 @@ func _apply_ink(model: Node, entry: Dictionary) -> void:
 	ink_extras = ink_extras.filter(func(x): return is_instance_valid(x))
 	var look: Dictionary = cfg.get("ink_look", {})
 	var toon_look: Dictionary = cfg.get("toon_look", {})
+	var painted_look: Dictionary = cfg.get("painted_look", {})
 	var shader: Shader = load("res://shaders/ink.gdshader")
 	var outline: Shader = load("res://shaders/ink_outline.gdshader")
 	var mask: Texture2D = null
@@ -527,7 +530,10 @@ func _apply_ink(model: Node, entry: Dictionary) -> void:
 			o.set_shader_parameter("width_px", float(look.get("outline_px", 2.2)))
 			o.set_shader_parameter("ink", Color(look.get("ink", "#0a080d")))
 			m.next_pass = o
-			ink_parts.append({"mi": mi, "surface": i, "toon": m})
+			var pm := m.duplicate() as ShaderMaterial
+			_set_look_params(pm, painted_look)
+			pm.next_pass = o
+			ink_parts.append({"mi": mi, "surface": i, "toon": m, "painted": pm})
 	_eye_sprites(model, entry.get("eyes", []), look.get("eye_sprite", {}))
 	set_look(look_mode)
 
@@ -651,11 +657,11 @@ func set_look(mode: int) -> void:
 	for p in ink_parts:
 		if not is_instance_valid(p["mi"]):
 			continue
-		var mat: Material = [p["toon"], null][mode]
+		var mat: Material = [p["toon"], p["painted"], null][clampi(mode, 0, 2)]
 		(p["mi"] as MeshInstance3D).set_surface_override_material(p["surface"], mat)
 	for x in ink_extras:
 		if is_instance_valid(x):
-			x.visible = mode != 1
+			x.visible = mode != 2
 
 
 ## Blend time when switching into a clip, by clip family (arena.json blend_ms).
