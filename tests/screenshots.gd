@@ -59,6 +59,15 @@ func _init() -> void:
 		["tripo_guard", 0, 0, -1, false],
 		["tripo_windup_N", 1, 6, 330, false],
 		["tripo_painted", 0, 0, -1, false],
+		["puppet_guard", 0, 0, -1, false],
+		["puppet_windup_N", 1, 6, 330, false],
+		["puppet_windup_W", 1, 4, 330, false],
+		["puppet_windup_E", 1, 0, 330, false],
+		["puppet_windup_SW", 1, 3, 330, false],
+		["puppet_windup_NE", 1, 7, 330, false],
+		["puppet_windup_SE", 1, 1, 330, false],
+		["puppet_strike_N", 1, 6, 500, false],
+		["puppet_strike_W", 1, 4, 500, false],
 		["tripo_plain", 1, 6, 330, false],
 		["menu", 7, 0, -1, false],
 		["map_overview", 7, 0, -1, false],
@@ -130,6 +139,10 @@ func _process(_delta: float) -> bool:
 		if s[0].begins_with("tripo") and duel.enemy_def["id"] != "orc_tripo" and not ("--fake-models" in OS.get_cmdline_user_args()):
 			for k in duel.enemies.size():
 				if duel.enemies[k]["id"] == "orc_tripo":
+					duel.choose_enemy(k)
+		if s[0].begins_with("puppet") and duel.enemy_def["id"] != "orc_puppet" and not ("--fake-models" in OS.get_cmdline_user_args()):
+			for k in duel.enemies.size():
+				if duel.enemies[k]["id"] == "orc_puppet":
 					duel.choose_enemy(k)
 		if s[0].begins_with("tripo"):
 			var want_look: int = {"tripo_plain": 2, "tripo_painted": 1}.get(s[0], 0)  # Toon, Painted or Plain

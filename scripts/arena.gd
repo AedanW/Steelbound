@@ -5,6 +5,7 @@ extends Node3D
 
 const DuelScript := preload("res://scripts/duel.gd")
 const SceneSet := preload("res://scripts/scene_set.gd")
+const Puppet := preload("res://scripts/puppet.gd")
 
 @onready var duel = $HUD/Duel
 
@@ -441,7 +442,9 @@ func _attach_model(f: Dictionary, side: String) -> void:
 
 func _attach_entry(f: Dictionary, entry: Dictionary, side: String) -> void:
 	var scene: PackedScene = entry.get("scene")
-	if scene == null:
+	if scene == null and entry.has("puppet"):
+		pass  # a 2D cut-out puppet (scripts/puppet.gd), built below
+	elif scene == null:
 		var path: String = entry.get("path", "")
 		if path == "" or not ResourceLoader.exists(path):
 			return
@@ -449,7 +452,12 @@ func _attach_entry(f: Dictionary, entry: Dictionary, side: String) -> void:
 	var root: Node3D = f["root"]
 	for child in root.get_children():
 		(child as Node3D).visible = false  # hide the mannequin
-	var model: Node3D = scene.instantiate()
+	var model: Node3D
+	if entry.has("puppet"):
+		model = Puppet.new()
+		model.setup(str(entry["puppet"]))
+	else:
+		model = scene.instantiate()
 	model.scale = Vector3.ONE * float(entry.get("scale", 1.0))
 	model.rotation_degrees.y = float(entry.get("yaw_deg", 0.0))
 	root.add_child(model)
