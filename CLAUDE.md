@@ -2,6 +2,10 @@
 
 Swipe-duel roguelike prototype in Godot 4.3 (GDScript, Compatibility renderer, landscape 1280x720). The design doc is the live doc at https://claude.ai/artifact/Jarve9F8YP2znnB56q8jDf: read it for design questions and record design decisions there. The claude.ai project "Roguelike Bounty Game" holds `claude/steelbound-dev-setup.md` (build and dev details); its `claude/design-notes.md` is only a pointer to the live doc.
 
+## Task board
+
+Several Claude chats work on this project and can't see each other. Before starting, read the task board, a Claude Sheet at https://claude.ai/artifact/VLsLg6gYhrHTCxzFW3gGeB (read and edit it with the Claude Docs tools), and `git log --oneline -15`. Set the task you take to In progress with your topic in Notes; when done, mark it Done and add any new tasks. Record shipped changes in the dev-setup doc's "Latest state" section.
+
 ## How the owner works
 
 Mostly from an iPhone, testing the web build in Safari and asking for changes by chat or voice. Keep changes small, pushed and playable.
