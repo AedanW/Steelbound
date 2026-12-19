@@ -65,7 +65,7 @@
       -0.6
     ],
     "eye_color": "#ffb020",
-    "eye_strength": 3.0,
+    "eye_strength": 0.0,
     "bone_color": "#fff0c0",
     "bone_strength": 0.9,
     "cloth_color": "#ff3010",
@@ -98,5 +98,58 @@
     "_note": "Overrides on ink_look for the \"Painted\" look: the texture as painted (its drawn ink shadows and muscle lines kept), no shader shadow edge, with the ink outline and glow.",
     "delight": 0.0,
     "threshold": -1.0
+  },
+  "shadow_tints": [
+    {
+      "name": "Dusk purple (current)",
+      "color": "#5f5a8a"
+    },
+    {
+      "name": "Plum",
+      "color": "#6c4a7e"
+    },
+    {
+      "name": "Teal",
+      "color": "#3f6c74"
+    },
+    {
+      "name": "Navy",
+      "color": "#34406e"
+    },
+    {
+      "name": "Warm umber",
+      "color": "#6a4c3a"
+    },
+    {
+      "name": "Blood",
+      "color": "#6a3038"
+    },
+    {
+      "name": "Moss",
+      "color": "#4d5a3a"
+    },
+    {
+      "name": "Slate grey",
+      "color": "#55565f"
+    },
+    {
+      "name": "Near black",
+      "color": "#231c26"
+    }
+  ],
+  "compare_enemy": "orc_tripo",
+  "compare": {
+    "_note": "Practice menu > Compare looks: camera and spacing for the two orcs.",
+    "gap_m": 0.95,
+    "camera_pos": [
+      0,
+      1.35,
+      4.6
+    ],
+    "camera_look": [
+      0,
+      1.25,
+      0
+    ]
   }
 }

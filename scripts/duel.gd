@@ -16,6 +16,8 @@ signal map_requested
 ## The player's weapons changed (a run kit or back to the practice loadout).
 signal loadout_changed
 signal look_changed(mode: int)  # 0 toon, 1 painted, 2 plain (models with a "look")
+signal compare_changed(on: bool, tint: int)  # Practice menu > Compare looks
+signal compare_pose_changed(rest: bool)  # Compare looks: Guard (the game's idle) or Rest (the bare model)
 
 ## SETTLE: a strike was parried early; its swing still plays out to impact
 ## before the opening starts.
@@ -125,7 +127,10 @@ var flash_until_ms := 0.0
 var has_3d := false
 var enemy_screen_pos := Vector2.ZERO
 var show_guide := true
-var look_mode := 0
+var look_mode := 1  # Painted by default
+var comparing := false  # the Compare looks screen is up (phase stays MENU)
+var compare_tint := 0
+var compare_rest := false
 const LOOK_NAMES := ["Toon", "Painted", "Plain"]
 const HUD_OUTLINE := Color(0.08, 0.03, 0.07, 0.85)  # dark plum, never pure black
 var build_label := "dev build"
@@ -790,7 +795,18 @@ func _on_key(code: int) -> void:
 		KEY_D: 0, KEY_C: 1, KEY_X: 2, KEY_Z: 3,
 		KEY_A: 4, KEY_Q: 5, KEY_W: 6, KEY_E: 7,
 	}
+	if phase == Phase.MENU and comparing:
+		if code == KEY_T:
+			cycle_compare_tint()
+		elif code == KEY_P:
+			toggle_compare_pose()
+		elif code == KEY_B or code == KEY_ESCAPE or code == KEY_V:
+			close_compare()
+		return
 	if phase == Phase.MENU:
+		if code == KEY_V:
+			open_compare()
+			return
 		if code >= KEY_1 and code <= KEY_9:
 			choose_enemy(code - KEY_1)
 		elif code == KEY_M:
@@ -812,9 +828,20 @@ func _on_key(code: int) -> void:
 
 ## A short touch: buttons first, then whatever a tap means in this phase.
 func _on_tap_at(p: Vector2) -> void:
+	if phase == Phase.MENU and comparing:
+		if _compare_back_rect().has_point(p):
+			close_compare()
+		elif _compare_tint_rect().has_point(p):
+			cycle_compare_tint()
+		elif _compare_pose_rect().has_point(p):
+			toggle_compare_pose()
+		return
 	if phase == Phase.MENU:
 		if _map_button_rect().has_point(p):
 			map_requested.emit()
+			return
+		if _compare_button_rect().has_point(p):
+			open_compare()
 			return
 		for i in enemies.size():
 			if _menu_card(i).has_point(p):
@@ -1357,6 +1384,9 @@ func _draw() -> void:
 	var size := get_viewport_rect().size
 	var center := enemy_screen_pos if has_3d else Vector2(size.x / 2.0, size.y * 0.4)
 	var font := ThemeDB.fallback_font
+	if comparing and phase == Phase.MENU:
+		_draw_compare(size, font)  # nothing of the duel's HUD on the compare screen
+		return
 
 	if clock_ms < flash_until_ms:
 		var a := (flash_until_ms - clock_ms) / 250.0 * 0.25
@@ -1565,6 +1595,9 @@ func _menu_card(i: int) -> Rect2:
 
 
 func _draw_menu(size: Vector2, font: Font) -> void:
+	if comparing:
+		_draw_compare(size, font)
+		return
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0.04, 0.04, 0.06, 0.82))
 	_text(font, Vector2(0, size.y * 0.15), "Practice duels", HORIZONTAL_ALIGNMENT_CENTER, size.x, 40)
 	for i in enemies.size():
@@ -1578,6 +1611,83 @@ func _draw_menu(size: Vector2, font: Font) -> void:
 	draw_rect(m, Color(1, 0.8, 0.4, 0.15))
 	draw_rect(m, Color(1, 0.8, 0.4, 0.8), false, 2.0)
 	_text(font, m.position + Vector2(0, m.size.y / 2.0 + 9), "Back to the map", HORIZONTAL_ALIGNMENT_CENTER, m.size.x, 24, Color(1, 1, 1, 0.9))
+	var cb := _compare_button_rect()
+	draw_rect(cb, Color(1, 0.8, 0.4, 0.1))
+	draw_rect(cb, Color(1, 0.8, 0.4, 0.6), false, 2.0)
+	_text(font, cb.position + Vector2(0, cb.size.y / 2.0 + 8), "Compare looks", HORIZONTAL_ALIGNMENT_CENTER, cb.size.x, 20, Color(1, 1, 1, 0.85))
+
+
+func _compare_button_rect() -> Rect2:
+	var m := _map_button_rect()
+	return Rect2(m.position + Vector2(m.size.x + 24, 6), Vector2(220, 48))
+
+
+# ---------------------------------------------------------------- compare looks
+## Practice menu > Compare looks (V): the arena shows the Tripo orc twice,
+## Painted and Toon; Shadow (T) cycles the Toon shadow tint (arena.json
+## "shadow_tints"); Back (B) returns to the menu.
+func open_compare() -> void:
+	comparing = true
+	compare_changed.emit(true, compare_tint)
+
+
+func close_compare() -> void:
+	comparing = false
+	compare_changed.emit(false, compare_tint)
+
+
+func toggle_compare_pose() -> void:
+	compare_rest = not compare_rest
+	compare_pose_changed.emit(compare_rest)
+
+
+func _compare_pose_rect() -> Rect2:
+	var size := get_viewport_rect().size
+	return Rect2(Vector2(size.x / 2.0 + 240, size.y - 96), Vector2(200, 60))
+
+
+func cycle_compare_tint() -> void:
+	compare_tint = posmod(compare_tint + 1, maxi(_compare_tints().size(), 1))
+	compare_changed.emit(true, compare_tint)
+
+
+func _compare_tints() -> Array:
+	if not has_meta("tints"):
+		set_meta("tints", _load_json("res://data/arena.json").get("shadow_tints", []))
+	return get_meta("tints")
+
+
+func _compare_back_rect() -> Rect2:
+	var size := get_viewport_rect().size
+	return Rect2(Vector2(size.x / 2.0 + 20, size.y - 96), Vector2(200, 60))
+
+
+func _compare_tint_rect() -> Rect2:
+	var size := get_viewport_rect().size
+	return Rect2(Vector2(size.x / 2.0 - 420, size.y - 96), Vector2(420, 60))
+
+
+func _draw_compare(size: Vector2, font: Font) -> void:
+	_text(font, Vector2(0, 58), "Painted", HORIZONTAL_ALIGNMENT_CENTER, size.x * 0.5, 30, Color(1, 0.85, 0.5))
+	_text(font, Vector2(size.x * 0.5, 58), "Toon", HORIZONTAL_ALIGNMENT_CENTER, size.x * 0.5, 30, Color(1, 0.85, 0.5))
+	_text(font, Vector2(0, 88), "the texture's own shading", HORIZONTAL_ALIGNMENT_CENTER, size.x * 0.5, 17, Color(1, 1, 1, 0.75))
+	_text(font, Vector2(size.x * 0.5, 88), "painted shading lifted, shader shadow", HORIZONTAL_ALIGNMENT_CENTER, size.x * 0.5, 17, Color(1, 1, 1, 0.75))
+	var tints := _compare_tints()
+	var tname := "Shadow"
+	if not tints.is_empty():
+		var tt: Dictionary = tints[posmod(compare_tint, tints.size())]
+		tname = "Shadow: %s  (%d/%d)" % [tt.get("name", "?"), posmod(compare_tint, tints.size()) + 1, tints.size()]
+	for pair in [[_compare_tint_rect(), tname], [_compare_back_rect(), "Back"], [_compare_pose_rect(), "Pose: Rest" if compare_rest else "Pose: Guard"]]:
+		var r: Rect2 = pair[0]
+		draw_rect(r, Color(0.06, 0.03, 0.08, 0.55))
+		draw_rect(r, Color(1, 0.8, 0.4, 0.8), false, 2.0)
+		var inset := 44.0 if r == _compare_tint_rect() else 0.0
+		_text(font, r.position + Vector2(inset, r.size.y / 2.0 + 8), pair[1], HORIZONTAL_ALIGNMENT_CENTER, r.size.x - inset, 20, Color(1, 1, 1, 0.92))
+	if not tints.is_empty():
+		var sw := _compare_tint_rect()
+		var swatch := Rect2(sw.position + Vector2(14, 14), Vector2(32, 32))
+		draw_rect(swatch, Color(tints[posmod(compare_tint, tints.size())].get("color", "#5f5a8a")))
+		draw_rect(swatch, Color(1, 1, 1, 0.6), false, 1.5)
 
 
 func _map_button_rect() -> Rect2:

@@ -198,49 +198,7 @@
         },
         "yaw_deg": 0,
         "look": "ink",
-        "glow_mask": "res://models/orc_tripo_glow.png",
-        "eyes": [
-          [
-            -0.0177,
-            0.8923,
-            0.083
-          ],
-          [
-            0.0182,
-            0.8923,
-            0.083
-          ]
-        ]
-      },
-      "tuning": {
-        "enemy_max_health": 120,
-        "windup_min_ms": 520,
-        "windup_max_ms": 780,
-        "string_min_strikes": 2,
-        "string_max_strikes": 3,
-        "delay_chance": 0.05,
-        "gap_between_strikes_ms": 240,
-        "damage_taken_per_hit": 13
-      },
-      "flags": {},
-      "teaches": [
-        "iron_skin",
-        "heavy_finisher",
-        "Shatter"
-      ]
-    },
-    {
-      "id": "orc_puppet",
-      "name": "Drawn orc (2D test)",
-      "blurb": "Your concept drawing cut into parts and animated as a puppet. Same fight as the brute.",
-      "model": {
-        "puppet": "res://art/puppets/orc/puppet.json",
-        "scale": 1.0,
-        "yaw_deg": 0,
-        "camera": {
-          "pos_raise": 0.12,
-          "look_raise": 0.45
-        }
+        "glow_mask": "res://models/orc_tripo_glow.png"
       },
       "tuning": {
         "enemy_max_health": 120,

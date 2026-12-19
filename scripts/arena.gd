@@ -5,7 +5,6 @@ extends Node3D
 
 const DuelScript := preload("res://scripts/duel.gd")
 const SceneSet := preload("res://scripts/scene_set.gd")
-const Puppet := preload("res://scripts/puppet.gd")
 
 @onready var duel = $HUD/Duel
 
@@ -31,6 +30,10 @@ var player_anim_start := 0.0
 
 # Arena scenery from data/scenes.json (null when the file has no usable scene)
 var scene_set: Node3D = null
+var fighter_shadows: Array = []
+var compare_root: Node3D = null
+var compare_toon: Array = []  # ink parts of the Toon copy, for the shadow tint
+var compare_models: Array = []
 
 
 func _ready() -> void:
@@ -42,8 +45,9 @@ func _ready() -> void:
 	enemy = _make_fighter(Color(0.72, 0.28, 0.32), _v3("enemy_pos"), atan2(-to_enemy.x, -to_enemy.z) + deg_to_rad(c("enemy_turn_deg")))
 	player = _make_fighter(Color(0.35, 0.55, 0.85), _v3("player_pos"), atan2(to_enemy.x, to_enemy.z))
 	if scene_set != null:
-		scene_set.add_contact_shadow(enemy["root"], 1.2)
-		scene_set.add_contact_shadow(player["root"])
+		fighter_shadows = [scene_set.add_contact_shadow(enemy["root"], 1.2), scene_set.add_contact_shadow(player["root"])]
+	duel.compare_changed.connect(_on_compare)
+	duel.compare_pose_changed.connect(_on_compare_pose)
 	models_cfg = duel._load_json("res://data/models.json")
 	for side in ["enemy", "player"]:
 		_attach_model(enemy if side == "enemy" else player, side)
@@ -442,9 +446,7 @@ func _attach_model(f: Dictionary, side: String) -> void:
 
 func _attach_entry(f: Dictionary, entry: Dictionary, side: String) -> void:
 	var scene: PackedScene = entry.get("scene")
-	if scene == null and entry.has("puppet"):
-		pass  # a 2D cut-out puppet (scripts/puppet.gd), built below
-	elif scene == null:
+	if scene == null:
 		var path: String = entry.get("path", "")
 		if path == "" or not ResourceLoader.exists(path):
 			return
@@ -452,12 +454,7 @@ func _attach_entry(f: Dictionary, entry: Dictionary, side: String) -> void:
 	var root: Node3D = f["root"]
 	for child in root.get_children():
 		(child as Node3D).visible = false  # hide the mannequin
-	var model: Node3D
-	if entry.has("puppet"):
-		model = Puppet.new()
-		model.setup(str(entry["puppet"]))
-	else:
-		model = scene.instantiate()
+	var model: Node3D = scene.instantiate()
 	model.scale = Vector3.ONE * float(entry.get("scale", 1.0))
 	model.rotation_degrees.y = float(entry.get("yaw_deg", 0.0))
 	root.add_child(model)
@@ -486,13 +483,13 @@ func _attach_entry(f: Dictionary, entry: Dictionary, side: String) -> void:
 ## toon_look's overrides: painted shadows lifted, the shader shades), 1 painted
 ## (painted_look's overrides: the texture as painted, no shader shadow, with the
 ## outline and glow), 2 plain (the model's own material).
-var look_mode := 0
+var look_mode := 1  # Painted by default
 var ink_parts: Array = []  # {mi, surface, toon, painted}
 var ink_extras: Array = []  # eye glow sprites, hidden in plain mode
 var eye_follow: Array = []  # {node, sk, v, bones, weights, binds}: sprites skinned like the face under them
 
 
-func _apply_ink(model: Node, entry: Dictionary) -> void:
+func _apply_ink(model: Node, entry: Dictionary) -> Array:
 	ink_parts = ink_parts.filter(func(p): return is_instance_valid(p["mi"]))
 	ink_extras = ink_extras.filter(func(x): return is_instance_valid(x))
 	var look: Dictionary = cfg.get("ink_look", {})
@@ -544,6 +541,7 @@ func _apply_ink(model: Node, entry: Dictionary) -> void:
 			ink_parts.append({"mi": mi, "surface": i, "toon": m, "painted": pm})
 	_eye_sprites(model, entry.get("eyes", []), look.get("eye_sprite", {}))
 	set_look(look_mode)
+	return ink_parts.filter(func(p): return model.is_ancestor_of(p["mi"]))
 
 
 ## Copies a look's numbers (arena.json ink_look / toon_look) into shader parameters.
@@ -799,3 +797,99 @@ func _drive_player_model(now: float) -> void:
 		_pose(player, "cast", minf(now - player_anim_start, 500.0) / 1000.0)
 		return
 	_pose(player, "idle_guard", now / 1000.0, true)
+
+
+# ---------------------------------------------------------------- compare looks
+## Practice menu > Compare looks: the Tripo orc twice, facing the camera,
+## idling: Painted on the left (the texture's own shading), Toon on the right
+## (painted shading lifted, the shader's shadow in a tint from arena.json
+## "shadow_tints", which the duel cycles). Fighters are hidden meanwhile.
+func _on_compare(on: bool, tint: int) -> void:
+	if not on:
+		if compare_root != null:
+			compare_root.queue_free()
+			compare_root = null
+		compare_toon = []
+		compare_models = []
+		_set_fighters_visible(true)
+		_frame_enemy(duel.enemy_def.get("model", {}))
+		set_look(look_mode)
+		return
+	if compare_root == null:
+		_build_compare()
+	var tints: Array = cfg.get("shadow_tints", [])
+	if not tints.is_empty():
+		var col := Color(tints[posmod(tint, tints.size())].get("color", "#5f5a8a"))
+		for p in compare_toon:
+			(p["toon"] as ShaderMaterial).set_shader_parameter("shadow_tint", col)
+
+
+func _build_compare() -> void:
+	var entry: Dictionary = {}
+	for e in duel.enemies:
+		if e.get("id", "") == str(cfg.get("compare_enemy", "orc_tripo")):
+			entry = e.get("model", {})
+	if entry.is_empty() or not ResourceLoader.exists(str(entry.get("path", ""))):
+		return
+	_set_fighters_visible(false)
+	compare_root = Node3D.new()
+	add_child(compare_root)
+	var cc: Dictionary = cfg.get("compare", {})
+	var gap := float(cc.get("gap_m", 0.95))
+	for i in 2:
+		var holder := Node3D.new()
+		compare_root.add_child(holder)
+		holder.position = Vector3(-gap if i == 0 else gap, 0, 0)
+		var model: Node3D = (load(str(entry["path"])) as PackedScene).instantiate()
+		model.scale = Vector3.ONE * float(entry.get("scale", 1.0))
+		holder.add_child(model)
+		var parts: Array = _apply_ink(model, entry)
+		for p in parts:
+			var mat: Material = p["painted"] if i == 0 else p["toon"]
+			(p["mi"] as MeshInstance3D).set_surface_override_material(p["surface"], mat)
+		if i == 1:
+			compare_toon = parts
+		var aps := model.find_children("*", "AnimationPlayer", true, false)
+		if not aps.is_empty():
+			var ap: AnimationPlayer = aps[0]
+			if ap.has_animation("idle_guard"):
+				ap.play("idle_guard")
+				ap.get_animation("idle_guard").loop_mode = Animation.LOOP_LINEAR
+		compare_models.append(model)
+		if scene_set != null:
+			var sh = scene_set.add_contact_shadow(holder, 1.2)
+			if sh != null:
+				sh.reparent(compare_root)
+	var cp: Array = cc.get("camera_pos", [0, 1.3, 4.6])
+	var cl: Array = cc.get("camera_look", [0, 1.25, 0])
+	camera.position = Vector3(cp[0], cp[1], cp[2])
+	camera.look_at(Vector3(cl[0], cl[1], cl[2]))
+	if scene_set != null:
+		scene_set.align_backdrop(camera)
+	_on_compare_pose(duel.compare_rest)
+
+
+## Guard: the game's idle clip. Rest: no animation, the model's own bind pose
+## (how it came out of Tripo, before the borrowed clips pose it).
+func _on_compare_pose(rest: bool) -> void:
+	for m in compare_models:
+		if not is_instance_valid(m):
+			continue
+		var aps: Array = m.find_children("*", "AnimationPlayer", true, false)
+		if aps.is_empty():
+			continue
+		var ap: AnimationPlayer = aps[0]
+		if rest:
+			ap.stop()
+			for sk in m.find_children("*", "Skeleton3D", true, false):
+				(sk as Skeleton3D).reset_bone_poses()
+		elif ap.has_animation("idle_guard"):
+			ap.play("idle_guard")
+
+
+func _set_fighters_visible(v: bool) -> void:
+	(enemy["root"] as Node3D).visible = v
+	(player["root"] as Node3D).visible = v
+	for sh in fighter_shadows:
+		if sh != null and is_instance_valid(sh):
+			(sh as Node3D).visible = v
