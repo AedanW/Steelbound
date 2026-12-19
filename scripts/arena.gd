@@ -812,6 +812,7 @@ func _on_compare(on: bool, tint: int) -> void:
 		compare_toon = []
 		compare_models = []
 		_set_fighters_visible(true)
+		camera.fov = c("camera_fov")
 		_frame_enemy(duel.enemy_def.get("model", {}))
 		set_look(look_mode)
 		return
@@ -879,6 +880,7 @@ func _build_compare() -> void:
 	var cl: Array = cc.get("camera_look", [0, 1.25, 0])
 	camera.position = Vector3(cp[0], cp[1], cp[2])
 	camera.look_at(Vector3(cl[0], cl[1], cl[2]))
+	camera.fov = float(cc.get("fov", c("camera_fov")))
 	if scene_set != null:
 		scene_set.align_backdrop(camera)
 	_on_compare_pose(duel.compare_rest)
