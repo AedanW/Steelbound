@@ -49,6 +49,7 @@ func _ready() -> void:
 	duel.attack_hit.connect(_on_attack_hit)
 	duel.attack_blocked.connect(_on_attack_blocked)
 	duel.spell_cast.connect(_on_spell_cast)
+	duel.look_changed.connect(set_look)
 
 
 func c(key: String) -> float:
@@ -419,7 +420,7 @@ func _attach_entry(f: Dictionary, entry: Dictionary, side: String) -> void:
 	model.rotation_degrees.y = float(entry.get("yaw_deg", 0.0))
 	root.add_child(model)
 	if entry.get("look", "") == "ink":
-		_apply_ink(model)
+		_apply_ink(model, entry)
 	var players := model.find_children("*", "AnimationPlayer", true, false)
 	if players.is_empty():
 		push_warning("%s model has no AnimationPlayer; showing it unanimated" % side)
@@ -436,13 +437,39 @@ func _attach_entry(f: Dictionary, entry: Dictionary, side: String) -> void:
 
 
 ## Graphic-novel look for painted models (a model entry's "look": "ink"):
-## sharp texture, hard tinted shadow, warm rim, constant-width ink outline.
-## Numbers in arena.json "ink_look".
-func _apply_ink(model: Node) -> void:
+## sharp texture, hard tinted shadow, warm rim, constant-width ink outline,
+## and optional glow (entry "glow_mask": R eyes, G bone, B cloth; "eyes": eye
+## points in mesh space for glow sprites). Numbers in arena.json "ink_look".
+## The HUD's Look button switches look_mode: 0 ink, 1 ink without outline, 2 plain.
+var look_mode := 0
+var ink_parts: Array = []  # {mi, surface, ink, ink_no_line}
+var ink_extras: Array = []  # eye glow sprites, hidden in plain mode
+
+
+func _apply_ink(model: Node, entry: Dictionary) -> void:
+	ink_parts = ink_parts.filter(func(p): return is_instance_valid(p["mi"]))
+	ink_extras = ink_extras.filter(func(x): return is_instance_valid(x))
 	var look: Dictionary = cfg.get("ink_look", {})
 	var shader: Shader = load("res://shaders/ink.gdshader")
 	var outline: Shader = load("res://shaders/ink_outline.gdshader")
-	for mi in model.find_children("*", "MeshInstance3D", true, false):
+	var mask: Texture2D = null
+	var mask_path: String = entry.get("glow_mask", "")
+	if mask_path != "" and ResourceLoader.exists(mask_path):
+		mask = load(mask_path)
+	var meshes := model.find_children("*", "MeshInstance3D", true, false)
+	# the glow mask follows the body's UVs: the textured surface with the most vertices
+	var body_mi: MeshInstance3D = null
+	var body_surf := -1
+	var most := 0
+	for mi in meshes:
+		for i in mi.mesh.get_surface_count():
+			var bm := mi.mesh.surface_get_material(i) as BaseMaterial3D
+			var n: int = mi.mesh.surface_get_array_len(i)
+			if bm and bm.albedo_texture and n > most:
+				most = n
+				body_mi = mi
+				body_surf = i
+	for mi in meshes:
 		var mesh: Mesh = mi.mesh
 		for i in mesh.get_surface_count():
 			var src := mesh.surface_get_material(i) as BaseMaterial3D
@@ -453,22 +480,79 @@ func _apply_ink(model: Node) -> void:
 				m.set_shader_parameter("albedo_tex", src.albedo_texture)
 				m.set_shader_parameter("albedo", src.albedo_color)
 				m.set_shader_parameter("use_vcol", src.vertex_color_use_as_albedo)
-			for key in ["threshold", "softness", "lit_gain", "rim_strength", "rim_width"]:
-				if look.has(key):
-					m.set_shader_parameter(key, float(look[key]))
-			for key in ["key_dir", "rim_dir"]:
-				if look.has(key):
-					var v: Array = look[key]
+				if mask and mi == body_mi and i == body_surf:
+					m.set_shader_parameter("use_glow", true)
+					m.set_shader_parameter("glow_mask", mask)
+			for key in look:
+				var v = look[key]
+				if key.begins_with("_") or key in ["outline_px", "ink", "eye_sprite"]:
+					continue
+				if v is Array:
 					m.set_shader_parameter(key, Vector3(v[0], v[1], v[2]))
-			for key in ["shadow_tint", "rim_color"]:
-				if look.has(key):
-					m.set_shader_parameter(key, Color(look[key]))
+				elif v is String:
+					m.set_shader_parameter(key, Color(v))
+				else:
+					m.set_shader_parameter(key, float(v))
+			var plain := m.duplicate() as ShaderMaterial
 			var o := ShaderMaterial.new()
 			o.shader = outline
 			o.set_shader_parameter("width_px", float(look.get("outline_px", 2.2)))
 			o.set_shader_parameter("ink", Color(look.get("ink", "#0a080d")))
 			m.next_pass = o
-			mi.set_surface_override_material(i, m)
+			ink_parts.append({"mi": mi, "surface": i, "ink": m, "ink_no_line": plain})
+	_eye_sprites(model, entry.get("eyes", []), look.get("eye_sprite", {}))
+	set_look(look_mode)
+
+
+## Soft additive glow on each eye, pinned to the head bone so it follows the pose.
+func _eye_sprites(model: Node, eyes: Array, sp: Dictionary) -> void:
+	if eyes.is_empty():
+		return
+	var skels := model.find_children("*", "Skeleton3D", true, false)
+	if skels.is_empty():
+		return
+	var sk: Skeleton3D = skels[0]
+	var head := -1
+	for b in sk.get_bone_count():
+		if sk.get_bone_name(b).to_lower().ends_with("head"):
+			head = b
+			break
+	if head < 0:
+		return
+	var att := BoneAttachment3D.new()
+	sk.add_child(att)
+	att.bone_idx = head
+	var rest := sk.get_bone_global_rest(head)
+	var sh := Shader.new()
+	sh.code = "shader_type spatial; render_mode unshaded, blend_add, depth_draw_never, cull_disabled; uniform vec4 c:source_color; uniform float hot = 2.0; void vertex(){ MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]); MODELVIEW_NORMAL_MATRIX = mat3(MODELVIEW_MATRIX); } void fragment(){ float d = length(UV - 0.5) * 2.0; float a = pow(clamp(1.0 - d, 0.0, 1.0), 2.0); float core = pow(clamp(1.0 - d * 3.0, 0.0, 1.0), 2.0); ALBEDO = c.rgb * a * hot + vec3(1.0, 0.95, 0.8) * core * hot * (0.8 + 0.2 * sin(TIME * 2.2)); }"
+	var mat := ShaderMaterial.new()
+	mat.shader = sh
+	mat.set_shader_parameter("c", Color(sp.get("color", "#ffb020")))
+	mat.set_shader_parameter("hot", float(sp.get("strength", 2.0)))
+	var size := float(sp.get("size", 0.05))
+	var fwd: Array = sp.get("offset", [0, 0, 0.006])
+	for e in eyes:
+		var q := MeshInstance3D.new()
+		var qm := QuadMesh.new()
+		qm.size = Vector2(size, size)
+		q.mesh = qm
+		q.material_override = mat
+		q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		q.position = rest.affine_inverse() * (Vector3(e[0], e[1], e[2]) + Vector3(fwd[0], fwd[1], fwd[2]))
+		att.add_child(q)
+		ink_extras.append(q)
+
+
+func set_look(mode: int) -> void:
+	look_mode = mode
+	for p in ink_parts:
+		if not is_instance_valid(p["mi"]):
+			continue
+		var mat: Material = [p["ink"], p["ink_no_line"], null][mode]
+		(p["mi"] as MeshInstance3D).set_surface_override_material(p["surface"], mat)
+	for x in ink_extras:
+		if is_instance_valid(x):
+			x.visible = mode != 2
 
 
 ## Blend time when switching into a clip, by clip family (arena.json blend_ms).

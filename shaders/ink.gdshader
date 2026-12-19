@@ -3,7 +3,8 @@ shader_type spatial;
 // texture sharp, splits the form with one hard shadow edge in a tinted colour
 // (never black) and adds a warm rim from behind. It uses its own key and rim
 // directions (world space) instead of the arena sun, so the painted side faces
-// the camera. Numbers come from arena.json "ink_look".
+// the camera. An optional glow mask (R eyes, G bone, B cloth) lights parts from
+// within: they skip the shadow, brighten and pulse. Numbers: arena.json "ink_look".
 render_mode unshaded, cull_back;
 
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap;
@@ -20,6 +21,18 @@ uniform vec4 rim_color : source_color = vec4(1.0, 0.82, 0.55, 1.0);
 uniform float rim_strength = 0.6;
 uniform float rim_width = 0.6;
 
+uniform bool use_glow = false;
+uniform sampler2D glow_mask : hint_default_black, filter_linear;
+uniform vec4 eye_color : source_color = vec4(1.0, 0.7, 0.15, 1.0);
+uniform float eye_strength = 2.5;
+uniform vec4 bone_color : source_color = vec4(1.0, 0.92, 0.7, 1.0);
+uniform float bone_strength = 0.8;
+uniform vec4 cloth_color : source_color = vec4(1.0, 0.18, 0.08, 1.0);
+uniform float cloth_strength = 0.6;
+uniform float glow_edge = 0.8;      // extra glow where the part turns away from the camera
+uniform float pulse_speed = 2.2;
+uniform float pulse_depth = 0.25;
+
 void fragment() {
 	vec3 c = albedo.rgb;
 	if (use_tex) { c *= texture(albedo_tex, UV).rgb; }
@@ -32,5 +45,15 @@ void fragment() {
 	float fres = 1.0 - clamp(dot(n, VIEW), 0.0, 1.0);
 	float edge = smoothstep(rim_width, rim_width + 0.04, fres) * smoothstep(-0.05, 0.2, dot(n, r));
 	col += rim_color.rgb * edge * rim_strength;
+	if (use_glow) {
+		vec3 m = texture(glow_mask, UV).rgb;
+		float any_glow = clamp(m.r + m.g + m.b, 0.0, 1.0);
+		col = mix(col, c * lit_gain, any_glow);  // glowing parts ignore the shadow
+		float pulse = 1.0 - pulse_depth * (0.5 + 0.5 * sin(TIME * pulse_speed));
+		float halo = 1.0 + glow_edge * fres;
+		col += (eye_color.rgb * m.r * eye_strength
+			+ bone_color.rgb * m.g * bone_strength
+			+ cloth_color.rgb * m.b * cloth_strength) * pulse * halo;
+	}
 	ALBEDO = col;
 }

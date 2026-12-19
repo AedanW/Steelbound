@@ -192,7 +192,9 @@
         "path": "res://models/orc_tripo.glb",
         "scale": 1.1,
         "yaw_deg": 0,
-        "look": "ink"
+        "look": "ink",
+        "glow_mask": "res://models/orc_tripo_glow.png",
+        "eyes": [[-0.0177, 0.8923, 0.083], [0.0182, 0.8923, 0.083]]
       },
       "tuning": {
         "enemy_max_health": 120,

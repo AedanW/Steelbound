@@ -44,7 +44,7 @@
     "cast": 100
   },
   "ink_look": {
-    "_note": "Graphic-novel look for painted models (a model entry's \"look\": \"ink\"). key_dir/rim_dir: world directions the key and rim light come from (the arena sun is ignored). threshold: higher puts more of the form in shadow. Colours are hex.",
+    "_note": "Graphic-novel look for painted models (a model entry's \"look\": \"ink\"). key_dir/rim_dir: world directions the key and rim light come from (the arena sun is ignored). threshold: higher puts more of the form in shadow. Glow (entry's \"glow_mask\": R eyes, G bone, B cloth) lights parts from within under the shader only; eye_sprite is the soft glow drawn on each point in the entry's \"eyes\". Colours are hex.",
     "threshold": 0.35,
     "softness": 0.012,
     "lit_gain": 1.05,
@@ -63,6 +63,25 @@
       0.7,
       0.35,
       -0.6
-    ]
+    ],
+    "eye_color": "#ffb020",
+    "eye_strength": 3.0,
+    "bone_color": "#fff0c0",
+    "bone_strength": 0.9,
+    "cloth_color": "#ff3010",
+    "cloth_strength": 0.4,
+    "glow_edge": 0.8,
+    "pulse_speed": 2.2,
+    "pulse_depth": 0.25,
+    "eye_sprite": {
+      "color": "#ffa018",
+      "strength": 2.2,
+      "size": 0.05,
+      "offset": [
+        0,
+        0,
+        0.006
+      ]
+    }
   }
 }

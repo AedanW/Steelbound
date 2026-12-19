@@ -15,6 +15,7 @@ signal duel_finished(won: bool, player_hp: float)
 signal map_requested
 ## The player's weapons changed (a run kit or back to the practice loadout).
 signal loadout_changed
+signal look_changed(mode: int)  # 0 ink, 1 ink without outline, 2 plain (models with a "look")
 
 ## SETTLE: a strike was parried early; its swing still plays out to impact
 ## before the opening starts.
@@ -124,6 +125,8 @@ var flash_until_ms := 0.0
 var has_3d := false
 var enemy_screen_pos := Vector2.ZERO
 var show_guide := true
+var look_mode := 0
+const LOOK_NAMES := ["Ink", "Ink, no line", "Plain"]
 var build_label := "dev build"
 var player_screen_pos := Vector2.ZERO
 var fizzle_read: Array = []  # what a fizzled stroke was read as, shown under "Fizzle"
@@ -749,6 +752,22 @@ func _guide_toggle_rect() -> Rect2:
 	return Rect2(w - s - 24, 24, s, s * 0.45)
 
 
+## Look button under the Guide button; only shown when the enemy model has a "look".
+func _look_toggle_rect() -> Rect2:
+	var g := _guide_toggle_rect()
+	return Rect2(g.position + Vector2(0, g.size.y + 10), g.size)
+
+
+func _has_look() -> bool:
+	return phase != Phase.MENU and str(enemy_def.get("model", {}).get("look", "")) != ""
+
+
+func cycle_look() -> void:
+	look_mode = (look_mode + 1) % LOOK_NAMES.size()
+	look_changed.emit(look_mode)
+	queue_redraw()
+
+
 func _in_guide_toggle(p: Vector2) -> bool:
 	return _guide_toggle_rect().has_point(p)
 
@@ -786,6 +805,8 @@ func _on_key(code: int) -> void:
 		_on_tap()
 	elif code == KEY_G:
 		show_guide = not show_guide
+	elif code == KEY_L and _has_look():
+		cycle_look()
 
 
 ## A short touch: buttons first, then whatever a tap means in this phase.
@@ -800,6 +821,8 @@ func _on_tap_at(p: Vector2) -> void:
 		return
 	if _in_guide_toggle(p):
 		show_guide = not show_guide
+	elif _has_look() and _look_toggle_rect().has_point(p):
+		cycle_look()
 	elif _swap_rect().has_point(p):
 		swap_weapon()
 	elif _bar_rect().has_point(p) and phase not in [Phase.WON, Phase.LOST]:
@@ -1366,6 +1389,10 @@ func _draw() -> void:
 	var g := _guide_toggle_rect()
 	draw_rect(g, Color(1, 1, 1, 0.12 if show_guide else 0.05))
 	draw_string(font, g.position + Vector2(0, g.size.y * 0.62), "Guide " + ("ON" if show_guide else "OFF"), HORIZONTAL_ALIGNMENT_CENTER, g.size.x, 20, Color(1, 1, 1, 0.8 if show_guide else 0.45))
+	if _has_look():
+		var lr := _look_toggle_rect()
+		draw_rect(lr, Color(1, 1, 1, 0.12 if look_mode != 2 else 0.05))
+		draw_string(font, lr.position + Vector2(0, lr.size.y * 0.62), LOOK_NAMES[look_mode], HORIZONTAL_ALIGNMENT_CENTER, lr.size.x, 18, Color(1, 1, 1, 0.8 if look_mode != 2 else 0.45))
 
 	# Phase info
 	var info := ""
