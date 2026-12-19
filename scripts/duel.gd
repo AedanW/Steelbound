@@ -1457,6 +1457,10 @@ func _draw_panels(size: Vector2, font: Font) -> void:
 	var head := "SPELLS  draw in one stroke"
 	if _charges_on():
 		head = "SPELLS  charges %d / %d" % [int(charges), int(_max_charges())]
+	var longest := 0
+	for sp in spells:
+		longest = max(longest, (sp["symbol"] as Array).size())
+	_scrim(Rect2(14, 10, 150 + (longest - 1) * 34 + 30, 60 + spells.size() * 29 - 12))
 	draw_string(font, Vector2(30, 34), head, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(blue, 0.8 * spell_dim))
 	# Compact rows so the last spell clears the player's head (about y 240).
 	_draw_move_list(spells, cast_input, casting, casting, 60, 30, 150, 34, 11.0, font, blue, spell_dim, false, 29.0, 19)
@@ -1464,6 +1468,11 @@ func _draw_panels(size: Vector2, font: Font) -> void:
 	var x := size.x - 360.0
 	var y := size.y * 0.3
 	var wpn := weapon()
+	var top := y - (54.0 if not (wpn.get("traits", []) as Array).is_empty() else 30.0)
+	var combo_len := 0
+	for cb in combos:
+		combo_len = max(combo_len, (cb["symbol"] as Array).size())
+	_scrim(Rect2(x - 16, top, max(360.0 - 30.0, 126.0 + combo_len * 40.0), y + 110 + combos.size() * 36 - 14 - top))
 	draw_string(font, Vector2(x, y), str(wpn.get("name", "")).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 26, gold)
 	draw_string(font, Vector2(x, y + 24), str(wpn.get("style", "")), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1, 1, 1, 0.55))
 	var wtr: Array = wpn.get("traits", [])
@@ -1476,6 +1485,17 @@ func _draw_panels(size: Vector2, font: Font) -> void:
 	draw_string(font, Vector2(x, y + 78), "BREAK COMBOS  start anywhere, loop", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(gold, 0.8 * combo_dim))
 	_draw_move_list(combos, combo_input, not casting, false, y + 110, x, x + 110, 40, 13.0, font, gold, combo_dim, true)
 	_draw_buttons(size, font)
+
+
+## Soft dark panel behind HUD text so it stays readable over bright scenery.
+func _scrim(r: Rect2) -> void:
+	var a := t("hud_scrim_alpha")
+	if a <= 0.0:
+		return
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.06, 0.03, 0.08, a)
+	sb.set_corner_radius_all(12)
+	draw_style_box(sb, r)
 
 
 ## A list of named arrow symbols. Steps entered so far light up on every entry

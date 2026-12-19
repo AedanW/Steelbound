@@ -4,6 +4,7 @@ extends Node3D
 ## by the duel's state each frame. Layout numbers live in res://data/arena.json.
 
 const DuelScript := preload("res://scripts/duel.gd")
+const SceneSet := preload("res://scripts/scene_set.gd")
 
 @onready var duel = $HUD/Duel
 
@@ -26,6 +27,9 @@ var models_cfg: Dictionary = {}
 var models_override: Dictionary = {}
 var player_anim := ""
 var player_anim_start := 0.0
+
+# Arena scenery from data/scenes.json (null when the file has no usable scene)
+var scene_set: Node3D = null
 
 
 func _ready() -> void:
@@ -64,6 +68,29 @@ func _v3(key: String) -> Vector3:
 # ---------------------------------------------------------------- building
 
 func _build_world() -> void:
+	camera = Camera3D.new()
+	camera.fov = c("camera_fov")
+	camera.keep_aspect = Camera3D.KEEP_HEIGHT
+	add_child(camera)
+	camera.position = _v3("camera_pos")
+	camera.look_at(_v3("camera_look"))
+
+	var scene_def := SceneSet.load_def()
+	if not scene_def.is_empty():
+		# the scene's shadow and rim colours apply to painted models on top of toon_look
+		var toon_look: Dictionary = cfg.get("toon_look", {})
+		toon_look.merge(scene_def.get("look", {}), true)
+		cfg["toon_look"] = toon_look
+		scene_set = SceneSet.new()
+		scene_set.name = "Scene"
+		add_child(scene_set)
+		scene_set.build(scene_def, camera)
+		return
+	_build_plain_world()
+
+
+## The original bare floor and ring, used when data/scenes.json has no scene.
+func _build_plain_world() -> void:
 	var env := WorldEnvironment.new()
 	env.environment = Environment.new()
 	env.environment.background_mode = Environment.BG_COLOR
@@ -96,13 +123,6 @@ func _build_world() -> void:
 	ring.scale = Vector3(1, 0.05, 1)
 	ring.material_override = _mat(Color(0.35, 0.3, 0.25))
 	add_child(ring)
-
-	camera = Camera3D.new()
-	camera.fov = c("camera_fov")
-	camera.keep_aspect = Camera3D.KEEP_HEIGHT
-	add_child(camera)
-	camera.position = _v3("camera_pos")
-	camera.look_at(_v3("camera_look"))
 
 
 func _mat(col: Color, emission := 0.0) -> StandardMaterial3D:

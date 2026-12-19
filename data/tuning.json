@@ -76,5 +76,6 @@
   "orc_berserk_taken_mult": 1.3,
   "orc_ability_cooldown_fights": 3,
   "feint_switch_frac": 0.55,
-  "spellblade_window_ms": 1500
+  "spellblade_window_ms": 1500,
+  "hud_scrim_alpha": 0.5
 }
