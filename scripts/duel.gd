@@ -1627,8 +1627,8 @@ func _compare_button_rect() -> Rect2:
 
 # ---------------------------------------------------------------- compare looks
 ## Practice menu > Compare looks (V): the arena shows the Tripo orc twice,
-## Painted and Toon; Shadow (T) cycles the Toon shadow tint (arena.json
-## "shadow_tints"); Back (B) returns to the menu.
+## Painted and Toon; Light (T) cycles coloured light presets (arena.json "light_presets"; was the Toon shadow tint, arena.json
+## was "shadow_tints"); Back (B) returns to the menu.
 func open_compare() -> void:
 	comparing = true
 	compare_changed.emit(true, compare_tint)
@@ -1656,7 +1656,7 @@ func cycle_compare_tint() -> void:
 
 func _compare_tints() -> Array:
 	if not has_meta("tints"):
-		set_meta("tints", _load_json("res://data/arena.json").get("shadow_tints", []))
+		set_meta("tints", _load_json("res://data/arena.json").get("light_presets", []))
 	return get_meta("tints")
 
 
@@ -1689,10 +1689,10 @@ func _draw_compare(size: Vector2, font: Font) -> void:
 		_text(font, Vector2(cw * i, 58), cols[i][0], HORIZONTAL_ALIGNMENT_CENTER, cw, 30, Color(1, 0.85, 0.5))
 		_text(font, Vector2(cw * i, 88), cols[i][1], HORIZONTAL_ALIGNMENT_CENTER, cw, 17, Color(1, 1, 1, 0.75))
 	var tints := _compare_tints()
-	var tname := "Shadow"
+	var tname := "Light"
 	if not tints.is_empty():
 		var tt: Dictionary = tints[posmod(compare_tint, tints.size())]
-		tname = "Shadow: %s  (%d/%d)" % [tt.get("name", "?"), posmod(compare_tint, tints.size()) + 1, tints.size()]
+		tname = "Light: %s  (%d/%d)" % [tt.get("name", "?"), posmod(compare_tint, tints.size()) + 1, tints.size()]
 	for pair in [[_compare_tint_rect(), tname], [_compare_back_rect(), "Back"], [_compare_pose_rect(), "Pose: Rest" if compare_rest else "Pose: Guard"]]:
 		var r: Rect2 = pair[0]
 		draw_rect(r, Color(0.06, 0.03, 0.08, 0.55))
@@ -1702,7 +1702,9 @@ func _draw_compare(size: Vector2, font: Font) -> void:
 	if not tints.is_empty():
 		var sw := _compare_tint_rect()
 		var swatch := Rect2(sw.position + Vector2(14, 14), Vector2(32, 32))
-		draw_rect(swatch, Color(tints[posmod(compare_tint, tints.size())].get("color", "#5f5a8a")))
+		var tp: Dictionary = tints[posmod(compare_tint, tints.size())]
+		draw_rect(Rect2(swatch.position, Vector2(swatch.size.x, swatch.size.y / 2.0)), Color(tp.get("light", "#ffffff")))
+		draw_rect(Rect2(swatch.position + Vector2(0, swatch.size.y / 2.0), Vector2(swatch.size.x, swatch.size.y / 2.0)), Color(tp.get("shadow", "#8c85b8")))
 		draw_rect(swatch, Color(1, 1, 1, 0.6), false, 1.5)
 
 

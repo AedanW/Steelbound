@@ -61,6 +61,8 @@ func _init() -> void:
 		["tripo_painted", 0, 0, -1, false],
 		["compare", 7, 0, -1, false],
 		["compare_tint", 7, 0, -1, false],
+		["compare_red", 7, 0, -1, false],
+		["compare_night", 7, 0, -1, false],
 		["compare_rest", 7, 0, -1, false],
 		["tripo_plain", 1, 6, 330, false],
 		["menu", 7, 0, -1, false],
@@ -142,9 +144,13 @@ func _process(_delta: float) -> bool:
 			duel.toggle_compare_pose()
 		elif s[0] != "compare_rest" and duel.compare_rest:
 			duel.toggle_compare_pose()
-		if s[0] == "compare_tint":
-			duel.compare_tint = 2
-			duel.compare_changed.emit(true, 2)
+		var light_for := {"compare_tint": 5, "compare_red": 1, "compare_night": 6}
+		if light_for.has(s[0]) and duel.compare_tint != light_for[s[0]]:
+			duel.compare_tint = light_for[s[0]]
+			duel.compare_changed.emit(true, duel.compare_tint)
+		elif s[0] == "compare" and duel.compare_tint != 0:
+			duel.compare_tint = 0
+			duel.compare_changed.emit(true, 0)
 		if s[0].begins_with("tripo"):
 			var want_look: int = {"tripo_plain": 2, "tripo_painted": 1}.get(s[0], 0)  # Toon, Painted or Plain
 			if duel.look_mode != want_look:

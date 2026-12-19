@@ -18,6 +18,7 @@ uniform vec3 key_dir = vec3(-0.6, 0.7, 0.45);
 uniform vec3 rim_dir = vec3(0.7, 0.35, -0.6);
 uniform vec4 shadow_tint : source_color = vec4(0.55, 0.52, 0.72, 1.0);
 uniform float lit_gain = 1.05;
+uniform vec4 light_color : source_color = vec4(1.0);  // the key light's colour: tints the lit side (and everything in the Painted look)
 uniform float threshold = 0.05;     // higher = more of the form in shadow
 uniform float softness = 0.012;
 uniform vec4 rim_color : source_color = vec4(1.0, 0.82, 0.55, 1.0);
@@ -57,14 +58,14 @@ void fragment() {
 	vec3 k = normalize((VIEW_MATRIX * vec4(normalize(key_dir), 0.0)).xyz);
 	vec3 r = normalize((VIEW_MATRIX * vec4(normalize(rim_dir), 0.0)).xyz);
 	float lit = smoothstep(threshold - softness, threshold + softness, dot(n, k));
-	vec3 col = c * mix(shadow_tint.rgb, vec3(lit_gain), lit);
+	vec3 col = c * mix(shadow_tint.rgb, light_color.rgb * lit_gain, lit);
 	float fres = 1.0 - clamp(dot(n, VIEW), 0.0, 1.0);
 	float edge = smoothstep(rim_width, rim_width + 0.04, fres) * smoothstep(-0.05, 0.2, dot(n, r));
 	col += rim_color.rgb * edge * rim_strength;
 	if (use_glow) {
 		vec3 m = texture(glow_mask, UV).rgb;
 		float any_glow = clamp(m.r + m.g + m.b, 0.0, 1.0);
-		col = mix(col, c * lit_gain, any_glow);  // glowing parts ignore the shadow
+		col = mix(col, c * light_color.rgb * lit_gain, any_glow);  // glowing parts ignore the shadow
 		float pulse = 1.0 - pulse_depth * (0.5 + 0.5 * sin(TIME * pulse_speed));
 		float halo = 1.0 + glow_edge * fres;
 		col += (eye_color.rgb * m.r * eye_strength

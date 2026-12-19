@@ -34,6 +34,8 @@ var fighter_shadows: Array = []
 var compare_root: Node3D = null
 var compare_toon: Array = []  # ink parts of the Toon copy, for the shadow tint
 var compare_models: Array = []
+var compare_parts: Array = []  # every figure's ink parts, for the light presets
+var saved_bg = null  # the world's background and ambient before a light preset
 
 
 func _ready() -> void:
@@ -803,7 +805,7 @@ func _drive_player_model(now: float) -> void:
 ## Practice menu > Compare looks: the Tripo orc twice, facing the camera,
 ## idling: Painted on the left (the texture's own shading), Toon on the right
 ## (painted shading lifted, the shader's shadow in a tint from arena.json
-## "shadow_tints", which the duel cycles). Fighters are hidden meanwhile.
+## "light_presets": coloured key light, shadow, rim and background on every figure, cycled by the duel). Fighters are hidden meanwhile.
 func _on_compare(on: bool, tint: int) -> void:
 	if not on:
 		if compare_root != null:
@@ -811,6 +813,8 @@ func _on_compare(on: bool, tint: int) -> void:
 			compare_root = null
 		compare_toon = []
 		compare_models = []
+		compare_parts = []
+		_restore_background()
 		_set_fighters_visible(true)
 		camera.fov = c("camera_fov")
 		_frame_enemy(duel.enemy_def.get("model", {}))
@@ -818,11 +822,7 @@ func _on_compare(on: bool, tint: int) -> void:
 		return
 	if compare_root == null:
 		_build_compare()
-	var tints: Array = cfg.get("shadow_tints", [])
-	if not tints.is_empty():
-		var col := Color(tints[posmod(tint, tints.size())].get("color", "#5f5a8a"))
-		for p in compare_toon:
-			(p["toon"] as ShaderMaterial).set_shader_parameter("shadow_tint", col)
+	_apply_light_preset(tint)
 
 
 func _build_compare() -> void:
@@ -851,6 +851,7 @@ func _build_compare() -> void:
 		else:
 			model.scale = Vector3.ONE * float(f.get("scale", 1.0))
 		var parts: Array = _apply_ink(model, f.get("entry", {}))
+		compare_parts.append_array(parts)
 		var look := str(f.get("look", "painted"))
 		looks.append([parts, look])
 		if look == "toon":
@@ -928,6 +929,46 @@ func _on_compare_pose(rest: bool) -> void:
 				(sk as Skeleton3D).reset_bone_poses()
 		elif ap.has_animation("idle_guard"):
 			ap.play("idle_guard")
+
+
+## Compare looks > Light (T): arena.json "light_presets", strongly coloured
+## lights like the lighting test's meadow, dusk and night. Each sets the key
+## light's colour (lit side; the whole figure in the Painted look), the shadow
+## colour (Toon), the rim and the background, on every figure.
+func _apply_light_preset(i: int) -> void:
+	var presets: Array = cfg.get("light_presets", [])
+	if presets.is_empty():
+		return
+	var p: Dictionary = presets[posmod(i, presets.size())]
+	for part in compare_parts:
+		for key in ["toon", "painted"]:
+			var m: ShaderMaterial = part.get(key)
+			if m == null:
+				continue
+			m.set_shader_parameter("light_color", Color(p.get("light", "#ffffff")))
+			m.set_shader_parameter("shadow_tint", Color(p.get("shadow", "#8c85b8")))
+			m.set_shader_parameter("rim_color", Color(p.get("rim", "#ffd18c")))
+	var env := get_world_3d().environment
+	if env != null:
+		if saved_bg == null:
+			saved_bg = [env.background_color, env.ambient_light_color]
+		env.background_color = Color(p.get("background", "#101018"))
+		env.ambient_light_color = Color(p.get("light", "#ffffff"))
+
+
+func _restore_background() -> void:
+	var env := get_world_3d().environment
+	if env != null and saved_bg != null:
+		env.background_color = saved_bg[0]
+		env.ambient_light_color = saved_bg[1]
+	saved_bg = null
+	# the duel's own figures go back to the default light
+	var ink: Dictionary = cfg.get("ink_look", {})
+	for part in ink_parts:
+		for key in ["toon", "painted"]:
+			var m: ShaderMaterial = part.get(key)
+			if m != null and is_instance_valid(m):
+				m.set_shader_parameter("light_color", Color.WHITE)
 
 
 func _set_fighters_visible(v: bool) -> void:

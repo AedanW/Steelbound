@@ -99,47 +99,9 @@
     "delight": 0.0,
     "threshold": -1.0
   },
-  "shadow_tints": [
-    {
-      "name": "Dusk purple (current)",
-      "color": "#5f5a8a"
-    },
-    {
-      "name": "Plum",
-      "color": "#6c4a7e"
-    },
-    {
-      "name": "Teal",
-      "color": "#3f6c74"
-    },
-    {
-      "name": "Navy",
-      "color": "#34406e"
-    },
-    {
-      "name": "Warm umber",
-      "color": "#6a4c3a"
-    },
-    {
-      "name": "Blood",
-      "color": "#6a3038"
-    },
-    {
-      "name": "Moss",
-      "color": "#4d5a3a"
-    },
-    {
-      "name": "Slate grey",
-      "color": "#55565f"
-    },
-    {
-      "name": "Near black",
-      "color": "#231c26"
-    }
-  ],
   "compare_enemy": "orc_tripo",
   "compare": {
-    "_note": "Practice menu > Compare looks. figures: each an enemy id (uses its model and scale) or a GLB path with height_m; look painted or toon (Shadow T tints the toon figures); label and sub are shown above it. spacing_m is the distance between figures; with more than two the camera uses wide_camera_pos. fov: the Compare camera's lens (narrow and far back, so figures at the sides aren't stretched).",
+    "_note": "Practice menu > Compare looks. figures: each an enemy id (uses its model and scale) or a GLB path with height_m; look painted or toon (Light T cycles light_presets on every figure); label and sub are shown above it. spacing_m is the distance between figures; with more than two the camera uses wide_camera_pos. fov: the Compare camera's lens (narrow and far back, so figures at the sides aren't stretched).",
     "gap_m": 0.95,
     "camera_pos": [
       0,
@@ -184,5 +146,71 @@
         "sub": "rigged shadeless export"
       }
     ]
-  }
+  },
+  "light_presets": [
+    {
+      "name": "Neutral",
+      "light": "#ffffff",
+      "shadow": "#8c85b8",
+      "rim": "#ffd18c",
+      "background": "#101018"
+    },
+    {
+      "name": "Red",
+      "light": "#ff6a5a",
+      "shadow": "#5a1830",
+      "rim": "#ffb08a",
+      "background": "#3a0c14"
+    },
+    {
+      "name": "Green",
+      "light": "#8cff7a",
+      "shadow": "#1f5a3c",
+      "rim": "#e8ffb0",
+      "background": "#0f3018"
+    },
+    {
+      "name": "Blue",
+      "light": "#7aa8ff",
+      "shadow": "#1e2a6e",
+      "rim": "#b8e0ff",
+      "background": "#0a1236"
+    },
+    {
+      "name": "Meadow",
+      "light": "#fff4d8",
+      "shadow": "#6185c7",
+      "rim": "#fff2bf",
+      "background": "#8cd1f2"
+    },
+    {
+      "name": "Dusk",
+      "light": "#ffb873",
+      "shadow": "#804d9e",
+      "rim": "#ffb266",
+      "background": "#5a2860"
+    },
+    {
+      "name": "Night",
+      "light": "#99ccff",
+      "shadow": "#333d80",
+      "rim": "#99d9ff",
+      "background": "#0a0f33"
+    },
+    {
+      "name": "Magenta",
+      "light": "#ff7ad8",
+      "shadow": "#3a1a5e",
+      "rim": "#ffc0f0",
+      "background": "#2a0a30"
+    },
+    {
+      "name": "Cyan",
+      "light": "#7affef",
+      "shadow": "#14506a",
+      "rim": "#d0fff8",
+      "background": "#082a30"
+    }
+  ],
+  "_light_presets_note": "Compare looks > Light (T): light = the key light's colour (tints the lit side; the whole figure in the Painted look), shadow = Toon shadow colour, rim, background = the void's colour. Duels keep the default light."
 }
