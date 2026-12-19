@@ -183,6 +183,32 @@
         "quick_swap",
         "Flame edge"
       ]
+    },
+    {
+      "id": "orc_tripo",
+      "name": "Tripo orc (test)",
+      "blurb": "Your Tripo orc with the old orc's moves. Same fight as the brute.",
+      "model": {
+        "path": "res://models/orc_tripo.glb",
+        "scale": 1.1,
+        "yaw_deg": 0
+      },
+      "tuning": {
+        "enemy_max_health": 120,
+        "windup_min_ms": 520,
+        "windup_max_ms": 780,
+        "string_min_strikes": 2,
+        "string_max_strikes": 3,
+        "delay_chance": 0.05,
+        "gap_between_strikes_ms": 240,
+        "damage_taken_per_hit": 13
+      },
+      "flags": {},
+      "teaches": [
+        "iron_skin",
+        "heavy_finisher",
+        "Shatter"
+      ]
     }
   ],
   "modifiers": {
