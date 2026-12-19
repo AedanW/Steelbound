@@ -40,6 +40,9 @@ func _ready() -> void:
 	# enemy_turn_deg turns the enemy's front a little toward the camera.
 	enemy = _make_fighter(Color(0.72, 0.28, 0.32), _v3("enemy_pos"), atan2(-to_enemy.x, -to_enemy.z) + deg_to_rad(c("enemy_turn_deg")))
 	player = _make_fighter(Color(0.35, 0.55, 0.85), _v3("player_pos"), atan2(to_enemy.x, to_enemy.z))
+	if scene_set != null:
+		scene_set.add_contact_shadow(enemy["root"], 1.2)
+		scene_set.add_contact_shadow(player["root"])
 	models_cfg = duel._load_json("res://data/models.json")
 	for side in ["enemy", "player"]:
 		_attach_model(enemy if side == "enemy" else player, side)
@@ -77,10 +80,6 @@ func _build_world() -> void:
 
 	var scene_def := SceneSet.load_def()
 	if not scene_def.is_empty():
-		# the scene's shadow and rim colours apply to painted models on top of toon_look
-		var toon_look: Dictionary = cfg.get("toon_look", {})
-		toon_look.merge(scene_def.get("look", {}), true)
-		cfg["toon_look"] = toon_look
 		scene_set = SceneSet.new()
 		scene_set.name = "Scene"
 		add_child(scene_set)
@@ -356,6 +355,8 @@ func _frame_enemy(entry: Dictionary) -> void:
 	var cam: Dictionary = entry.get("camera", {})
 	camera.position = _v3("camera_pos") + Vector3(0, float(cam.get("pos_raise", 0.0)), 0)
 	camera.look_at(_v3("camera_look") + Vector3(0, float(cam.get("look_raise", 0.0)), 0))
+	if scene_set != null:
+		scene_set.align_backdrop(camera)
 
 
 ## Gives the player's model every loadout weapon on its weapon bone (copying

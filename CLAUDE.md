@@ -1,6 +1,6 @@
 # Steelbound
 
-Swipe-duel roguelike prototype in Godot 4.3 (GDScript, Compatibility renderer, landscape 1280x720). The design doc is the live doc at https://claude.ai/artifact/Jarve9F8YP2znnB56q8jDf: read it for design questions and record design decisions there. The claude.ai project "Soulbound" holds `claude/steelbound-dev-setup.md` (build and dev details); its `claude/design-notes.md` is only a pointer to the live doc.
+Swipe-duel roguelike prototype in Godot 4.3 (GDScript, Compatibility renderer, landscape 1280x720). The design lives in Notion, in the **Soulbound** hub (https://app.notion.com/p/43b1f022d9b5815fb7bae90b0c73072c): one page per system, a Decisions log database (one row per decision: date, area, status, why) and a Concept art database. Read only the page a question needs; record design decisions as Decisions log rows and update that system's page. The old Claude design-doc artifact is retired. The claude.ai project "Soulbound" holds `claude/steelbound-dev-setup.md` (build and dev details); its `claude/design-notes.md` is an old snapshot.
 
 ## Task board
 
@@ -42,9 +42,10 @@ Mostly from an iPhone, testing the web build in Safari and asking for changes by
 | `tests/map_test.gd` | Map traversal: previews, chains, duel hand-off, cleared roads, defeat |
 | `tests/run_test.gd` | The skeleton's systems: races, traits, spells, enemy mechanics, world turns, fires, rewards, nemeses, favour, saving, and the hall/map/panel flow |
 | `tests/input_test.gd` | Drives spells (drawn strokes), flicks and combos through simulated touch |
-| `tests/screenshots.gd` | Renders still frames of set poses; add `--fake-models` to test the model loader |
+| `tests/screenshots.gd` | Renders still frames of set poses; add `--fake-models` to test the model loader, `--only=guard,tripo_guard` for just those stills |
 | `tests/fake_fighter.gd` | Stand-in rigged model with every expected clip |
 | `shaders/ink.gdshader` | Look for painted models (a model entry's `"look": "ink"`, e.g. the Tripo orc): ink_look numbers with toon_look's overrides in `arena.json`. Painted shadows are lifted and the shader's own hard shadow edge shades the form. The HUD's Look button (L) cycles Toon / Plain |
+| `data/scenes.json`, `scripts/scene_set.gd` | Arena scenery: Aedan's painted backdrop on a camera card (its horizon pinned to the floor's), the painted floor unlit with distance haze (`shaders/scene_floor.gdshader`), key light from the camera side, a rim light from the painted sun (fighters only), contact shadows. Scenes never change how characters are coloured |
 | `tests/style/` | Art direction lighting test (not used by the game): toon and outline shaders, and `style_test.gd`, which renders the duel camera in a meadow, at dusk and at night plus the current look; `--enemy <glb>` swaps the enemy; materials named `Glow_*` glow |
 
 ## Other agents

@@ -12,6 +12,7 @@ extends Node3D
 var def: Dictionary = {}
 var outline_px := 2.2
 var ink := Color("#0a080d")
+var backdrop: MeshInstance3D = null
 var fires: Array = []  # {light, base_energy, flames: [MeshInstance3D], phase}
 var _t := 0.0
 var _rng := RandomNumberGenerator.new()
@@ -40,6 +41,7 @@ func build(scene_def: Dictionary, camera: Camera3D) -> void:
 	ink = Color(def.get("ink", "#0a080d"))
 	_build_environment()
 	_build_sun()
+	_build_rim()
 	_build_backdrop(camera)
 	_build_ground()
 	for p in def.get("props", []):
@@ -85,8 +87,22 @@ func _build_sun() -> void:
 	add_child(sun)
 
 
-## The painted backdrop on a card square to the camera, sized to fill its
-## view height. Wider screens show more of the image's sides.
+## Shadowless back light from the painted sun: a warm edge on the fighters.
+func _build_rim() -> void:
+	var r: Dictionary = def.get("rim", {})
+	if r.is_empty():
+		return
+	var rim := DirectionalLight3D.new()
+	rim.rotation_degrees = Vector3(float(r.get("pitch_deg", -12)), float(r.get("yaw_deg", 160)), 0)
+	rim.light_color = Color(r.get("color", "#ff9a52"))
+	rim.light_energy = float(r.get("energy", 0.6))
+	rim.shadow_enabled = false
+	rim.light_cull_mask = 1  # fighters only; the floor sits on layer 2 (see _build_ground)
+	add_child(rim)
+
+
+## The painted backdrop on a card square to the camera, taller than its view
+## (overscan) and moved so the painted horizon meets the floor's horizon.
 func _build_backdrop(camera: Camera3D) -> void:
 	var b: Dictionary = def.get("backdrop", {})
 	var path: String = b.get("path", "")
@@ -94,7 +110,7 @@ func _build_backdrop(camera: Camera3D) -> void:
 		return
 	var tex: Texture2D = load(path)
 	var dist := float(b.get("distance", 45.0))
-	var h := 2.0 * dist * tan(deg_to_rad(camera.fov * 0.5))
+	var h := 2.0 * dist * tan(deg_to_rad(camera.fov * 0.5)) * float(b.get("overscan", 1.0))
 	var w := h * float(tex.get_width()) / float(tex.get_height())
 	var card := MeshInstance3D.new()
 	var q := QuadMesh.new()
@@ -108,32 +124,77 @@ func _build_backdrop(camera: Camera3D) -> void:
 	card.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	camera.add_child(card)
 	card.position = Vector3(0, 0, -dist)
+	backdrop = card
+	align_backdrop(camera)
+
+
+## Puts the painted horizon (backdrop.horizon_frac from the top) on the
+## camera's eye level, where the hazed floor meets the sky. Call after the
+## camera tilts.
+func align_backdrop(camera: Camera3D) -> void:
+	if backdrop == null:
+		return
+	var b: Dictionary = def.get("backdrop", {})
+	var dist := float(b.get("distance", 45.0))
+	var h: float = (backdrop.mesh as QuadMesh).size.y
+	var fwd := -camera.global_basis.z
+	var pitch := asin(clampf(-fwd.y, -1.0, 1.0))  # radians below level
+	var eye_y := dist * tan(pitch)  # eye level on the card plane, above its centre line
+	var horizon_local := h * (0.5 - float(b.get("horizon_frac", 0.5)))
+	backdrop.position = Vector3(0, eye_y - horizon_local, -dist)
 
 
 func _build_ground() -> void:
+	# The floor shows the painted texture as painted (unlit), so it matches the
+	# backdrop's ground and fades into it (scene_floor.gdshader). Fighters get
+	# contact shadows from add_contact_shadow.
 	var g: Dictionary = def.get("ground", {})
+	var size := float(g.get("size", 90.0))
 	var mi := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
-	var size := float(g.get("size", 90.0))
 	plane.size = Vector2(size, size)
-	plane.subdivide_width = 8
-	plane.subdivide_depth = 8
 	mi.mesh = plane
-	var m := _toon(Color(g.get("tint", "#ffffff")), false)
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/scene_floor.gdshader")
 	var path: String = g.get("texture", "")
 	if path != "" and ResourceLoader.exists(path):
-		m.set_shader_parameter("use_tex", true)
 		m.set_shader_parameter("tex", load(path))
-		m.set_shader_parameter("world_uv", true)
-		m.set_shader_parameter("tiles_per_m", float(g.get("tiles_per_m", 0.3)))
-	var tc: Array = g.get("trample_center", [0, 0.9])
-	m.set_shader_parameter("trample_strength", float(g.get("trample_strength", 0.0)))
-	m.set_shader_parameter("trample_center", Vector2(tc[0], tc[1]))
-	m.set_shader_parameter("trample_radius", float(g.get("trample_radius", 2.4)))
-	m.set_shader_parameter("trample_color", Color(g.get("trample_color", "#99664d")))
+	m.set_shader_parameter("tint", Color(g.get("tint", "#ffffff")))
+	m.set_shader_parameter("tiles_per_m", float(g.get("tiles_per_m", 0.3)))
+	m.set_shader_parameter("haze", Color(g.get("haze", "#c26f6c")))
+	m.set_shader_parameter("haze_start", float(g.get("haze_start", 8.0)))
+	m.set_shader_parameter("haze_end", float(g.get("haze_end", 34.0)))
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.layers = 2  # out of the rim light's reach
 	add_child(mi)
+
+
+
+## A soft dark ellipse on the floor under a fighter, offset a little away
+## from the key light. ground.contact_shadow: color, alpha, radius (m).
+func add_contact_shadow(fighter_root: Node3D, size_mult := 1.0) -> MeshInstance3D:
+	var cs: Dictionary = def.get("ground", {}).get("contact_shadow", {})
+	if cs.is_empty():
+		return null
+	var q := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	var r := float(cs.get("radius", 0.55)) * size_mult
+	plane.size = Vector2(r * 2.0, r * 2.0 * float(cs.get("stretch", 1.3)))
+	q.mesh = plane
+	var sh := Shader.new()
+	sh.code = "shader_type spatial; render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled; uniform vec4 c : source_color; uniform float alpha = 0.5; void fragment(){ float d = length(UV - 0.5) * 2.0; ALBEDO = c.rgb; ALPHA = alpha * pow(clamp(1.0 - d, 0.0, 1.0), 1.4); }"
+	var m := ShaderMaterial.new()
+	m.shader = sh
+	m.set_shader_parameter("c", Color(cs.get("color", "#3c1e2a")))
+	m.set_shader_parameter("alpha", float(cs.get("alpha", 0.5)))
+	q.material_override = m
+	q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# On the scene, not the fighter: loading a model hides the fighter root's
+	# children (the mannequin). Fighters stand on fixed spots.
+	add_child(q)
+	q.global_position = fighter_root.global_position + Vector3(0, 0.004, -0.15)
+	return q
 
 
 ## Toon material for scenery, with the scene's haze and an ink outline.

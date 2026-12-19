@@ -75,6 +75,11 @@ func _init() -> void:
 		["orc_opening", 2, 0, -1, false],
 		["armoured_break", 3, 0, -1, false],
 	]
+	# --only=guard,tripo_guard renders just those stills (quick look checks)
+	for a in args:
+		if a.begins_with("--only="):
+			var keep: PackedStringArray = a.substr(7).split(",")
+			shots = shots.filter(func(sh): return sh[0] in keep)
 
 
 var setup_done := false
