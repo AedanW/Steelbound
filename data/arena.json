@@ -139,7 +139,7 @@
   ],
   "compare_enemy": "orc_tripo",
   "compare": {
-    "_note": "Practice menu > Compare looks: the Tripo orc in Painted and Toon, then each extra model (Painted look, scaled to height_m, or to the Tripo orc's mesh height without it). spacing_m is the distance between figures; with extras the camera uses wide_camera_pos. fov: the Compare camera's lens (narrow and far back, so figures at the sides aren't stretched by the wide duel lens).",
+    "_note": "Practice menu > Compare looks: the Tripo orc in Painted and Toon, then each extra model (Painted look, scaled to height_m, or to the Tripo orc's mesh height without it). spacing_m is the distance between figures; with extras the camera uses wide_camera_pos. fov: the Compare camera's lens (narrow and far back, so figures at the sides aren't stretched by the wide duel lens). painted: optional model shown as the Painted figure in place of the Tripo orc (path, height_m, sub).",
     "gap_m": 0.95,
     "camera_pos": [
       0,
@@ -165,6 +165,11 @@
         "height_m": 2.45
       }
     ],
-    "fov": 26
+    "fov": 26,
+    "painted": {
+      "path": "res://models/orc_painted.glb",
+      "height_m": 2.45,
+      "sub": "new Tripo export, unrigged (rest pose)"
+    }
   }
 }

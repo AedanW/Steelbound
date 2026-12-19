@@ -836,6 +836,7 @@ func _build_compare() -> void:
 	compare_root = Node3D.new()
 	add_child(compare_root)
 	var cc: Dictionary = cfg.get("compare", {})
+	var painted_alt: Dictionary = cc.get("painted", {})
 	var extras: Array = cc.get("extra", []).filter(func(x): return ResourceLoader.exists(str(x.get("path", ""))))
 	var n := 2 + extras.size()
 	var spacing := float(cc.get("spacing_m", 2.0 * float(cc.get("gap_m", 0.95))))
@@ -845,19 +846,25 @@ func _build_compare() -> void:
 		var holder := Node3D.new()
 		compare_root.add_child(holder)
 		holder.position = Vector3((float(i) - float(n - 1) / 2.0) * spacing, 0, 0)
-		var path: String = str(entry["path"]) if i < 2 else str(extras[i - 2]["path"])
+		# figure 0: the Painted figure (compare.painted replaces the Tripo orc there), 1: Toon, then extras
+		var alt: Dictionary = {}
+		if i == 0 and ResourceLoader.exists(str(painted_alt.get("path", ""))):
+			alt = painted_alt
+		elif i >= 2:
+			alt = extras[i - 2]
+		var path: String = str(alt["path"]) if not alt.is_empty() else str(entry["path"])
 		var model: Node3D = (load(path) as PackedScene).instantiate()
 		holder.add_child(model)
-		if i < 2:
+		if alt.is_empty():
 			model.scale = Vector3.ONE * float(entry.get("scale", 1.0))
-			if i == 0:
+			if ref_height <= 0.0:
 				ref_height = _model_height(model)
 		else:
 			var h := _model_height(model)
-			var want := float(extras[i - 2].get("height_m", ref_height))
+			var want := float(alt.get("height_m", ref_height))
 			if h > 0.001 and want > 0.0:
 				model.scale = Vector3.ONE * (want / h)
-		var parts: Array = _apply_ink(model, entry if i < 2 else {})
+		var parts: Array = _apply_ink(model, entry if alt.is_empty() else {})
 		looks.append([parts, "toon" if i == 1 else "painted"])
 		if i == 1:
 			compare_toon = parts

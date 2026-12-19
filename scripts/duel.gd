@@ -1666,6 +1666,15 @@ func _compare_extras() -> Array:
 	return _compare_extra_cache
 
 
+## Subtitle for the Painted figure: compare.painted.sub when that model is set.
+var _compare_painted_cache = null
+func _compare_painted_sub() -> String:
+	if _compare_painted_cache == null:
+		var pa: Dictionary = _load_json("res://data/arena.json").get("compare", {}).get("painted", {})
+		_compare_painted_cache = str(pa.get("sub", "the texture's own shading")) if ResourceLoader.exists(str(pa.get("path", ""))) else "the texture's own shading"
+	return _compare_painted_cache
+
+
 func _compare_back_rect() -> Rect2:
 	var size := get_viewport_rect().size
 	return Rect2(Vector2(size.x / 2.0 + 20, size.y - 96), Vector2(200, 60))
@@ -1677,7 +1686,7 @@ func _compare_tint_rect() -> Rect2:
 
 
 func _draw_compare(size: Vector2, font: Font) -> void:
-	var cols: Array = [["Painted", "the texture's own shading"], ["Toon", "painted shading lifted, shader shadow"]]
+	var cols: Array = [["Painted", _compare_painted_sub()], ["Toon", "painted shading lifted, shader shadow"]]
 	for x in _compare_extras():
 		cols.append([str(x.get("label", "")), str(x.get("sub", ""))])
 	var cw := size.x / float(cols.size())
