@@ -440,9 +440,10 @@ func _attach_entry(f: Dictionary, entry: Dictionary, side: String) -> void:
 ## sharp texture, hard tinted shadow, warm rim, constant-width ink outline,
 ## and optional glow (entry "glow_mask": R eyes, G bone, B cloth; "eyes": eye
 ## points in mesh space for glow sprites). Numbers in arena.json "ink_look".
-## The HUD's Look button switches look_mode: 0 ink, 1 ink without outline, 2 plain.
+## The HUD's Look button switches look_mode: 0 toon (ink_look's numbers with
+## toon_look's overrides: painted shadows lifted, the shader shades), 1 plain.
 var look_mode := 0
-var ink_parts: Array = []  # {mi, surface, ink, ink_no_line}
+var ink_parts: Array = []  # {mi, surface, toon}
 var ink_extras: Array = []  # eye glow sprites, hidden in plain mode
 
 
@@ -450,6 +451,7 @@ func _apply_ink(model: Node, entry: Dictionary) -> void:
 	ink_parts = ink_parts.filter(func(p): return is_instance_valid(p["mi"]))
 	ink_extras = ink_extras.filter(func(x): return is_instance_valid(x))
 	var look: Dictionary = cfg.get("ink_look", {})
+	var toon_look: Dictionary = cfg.get("toon_look", {})
 	var shader: Shader = load("res://shaders/ink.gdshader")
 	var outline: Shader = load("res://shaders/ink_outline.gdshader")
 	var mask: Texture2D = null
@@ -483,25 +485,30 @@ func _apply_ink(model: Node, entry: Dictionary) -> void:
 				if mask and mi == body_mi and i == body_surf:
 					m.set_shader_parameter("use_glow", true)
 					m.set_shader_parameter("glow_mask", mask)
-			for key in look:
-				var v = look[key]
-				if key.begins_with("_") or key in ["outline_px", "ink", "eye_sprite"]:
-					continue
-				if v is Array:
-					m.set_shader_parameter(key, Vector3(v[0], v[1], v[2]))
-				elif v is String:
-					m.set_shader_parameter(key, Color(v))
-				else:
-					m.set_shader_parameter(key, float(v))
-			var plain := m.duplicate() as ShaderMaterial
+			_set_look_params(m, look)
+			_set_look_params(m, toon_look)
 			var o := ShaderMaterial.new()
 			o.shader = outline
 			o.set_shader_parameter("width_px", float(look.get("outline_px", 2.2)))
 			o.set_shader_parameter("ink", Color(look.get("ink", "#0a080d")))
 			m.next_pass = o
-			ink_parts.append({"mi": mi, "surface": i, "ink": m, "ink_no_line": plain})
+			ink_parts.append({"mi": mi, "surface": i, "toon": m})
 	_eye_sprites(model, entry.get("eyes", []), look.get("eye_sprite", {}))
 	set_look(look_mode)
+
+
+## Copies a look's numbers (arena.json ink_look / toon_look) into shader parameters.
+func _set_look_params(m: ShaderMaterial, look: Dictionary) -> void:
+	for key in look:
+		var v = look[key]
+		if key.begins_with("_") or key in ["outline_px", "ink", "eye_sprite"]:
+			continue
+		if v is Array:
+			m.set_shader_parameter(key, Vector3(v[0], v[1], v[2]))
+		elif v is String:
+			m.set_shader_parameter(key, Color(v))
+		else:
+			m.set_shader_parameter(key, float(v))
 
 
 ## Soft additive glow on each eye, pinned to the head bone so it follows the pose.
@@ -548,11 +555,11 @@ func set_look(mode: int) -> void:
 	for p in ink_parts:
 		if not is_instance_valid(p["mi"]):
 			continue
-		var mat: Material = [p["ink"], p["ink_no_line"], null][mode]
+		var mat: Material = [p["toon"], null][mode]
 		(p["mi"] as MeshInstance3D).set_surface_override_material(p["surface"], mat)
 	for x in ink_extras:
 		if is_instance_valid(x):
-			x.visible = mode != 2
+			x.visible = mode != 1
 
 
 ## Blend time when switching into a clip, by clip family (arena.json blend_ms).

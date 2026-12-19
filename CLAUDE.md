@@ -40,6 +40,7 @@ Mostly from an iPhone, testing the web build in Safari and asking for changes by
 | `tests/input_test.gd` | Drives spells (drawn strokes), flicks and combos through simulated touch |
 | `tests/screenshots.gd` | Renders still frames of set poses; add `--fake-models` to test the model loader |
 | `tests/fake_fighter.gd` | Stand-in rigged model with every expected clip |
+| `shaders/ink.gdshader` | Look for painted models (a model entry's `"look": "ink"`, e.g. the Tripo orc): ink_look numbers with toon_look's overrides in `arena.json`. Painted shadows are lifted and the shader's own hard shadow edge shades the form. The HUD's Look button (L) cycles Toon / Plain |
 | `tests/style/` | Art direction lighting test (not used by the game): toon and outline shaders, and `style_test.gd`, which renders the duel camera in a meadow, at dusk and at night plus the current look; `--enemy <glb>` swaps the enemy; materials named `Glow_*` glow |
 
 ## Other agents

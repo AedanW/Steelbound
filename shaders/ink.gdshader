@@ -5,6 +5,9 @@ shader_type spatial;
 // directions (world space) instead of the arena sun, so the painted side faces
 // the camera. An optional glow mask (R eyes, G bone, B cloth) lights parts from
 // within: they skip the shadow, brighten and pulse. Numbers: arena.json "ink_look".
+// delight > 0 (the "Toon" look, arena.json "toon_look") lifts the shadows drawn
+// into the texture toward each area's average colour, so this shader's own
+// shadow edge does the shading instead.
 render_mode unshaded, cull_back;
 
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap;
@@ -21,6 +24,9 @@ uniform vec4 rim_color : source_color = vec4(1.0, 0.82, 0.55, 1.0);
 uniform float rim_strength = 0.6;
 uniform float rim_width = 0.6;
 
+uniform float delight = 0.0;        // 0-1: lift shadows drawn into the texture
+uniform float delight_lod = 5.0;    // mip level used as the area's average colour
+
 uniform bool use_glow = false;
 uniform sampler2D glow_mask : hint_default_black, filter_linear;
 uniform vec4 eye_color : source_color = vec4(1.0, 0.7, 0.15, 1.0);
@@ -35,7 +41,17 @@ uniform float pulse_depth = 0.25;
 
 void fragment() {
 	vec3 c = albedo.rgb;
-	if (use_tex) { c *= texture(albedo_tex, UV).rgb; }
+	if (use_tex) {
+		vec3 t = texture(albedo_tex, UV).rgb;
+		if (delight > 0.0) {
+			vec3 avg = textureLod(albedo_tex, UV, delight_lod).rgb;
+			float lt = dot(t, vec3(0.299, 0.587, 0.114));
+			float la = dot(avg, vec3(0.299, 0.587, 0.114));
+			float dark = clamp((la - lt) / max(la, 0.02), 0.0, 1.0);  // darker than its surroundings
+			t = mix(t, avg * 1.15, smoothstep(0.15, 0.6, dark) * delight);
+		}
+		c *= t;
+	}
 	if (use_vcol) { c *= COLOR.rgb; }
 	vec3 n = NORMAL;  // view space
 	vec3 k = normalize((VIEW_MATRIX * vec4(normalize(key_dir), 0.0)).xyz);

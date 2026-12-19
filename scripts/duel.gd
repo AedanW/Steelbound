@@ -15,7 +15,7 @@ signal duel_finished(won: bool, player_hp: float)
 signal map_requested
 ## The player's weapons changed (a run kit or back to the practice loadout).
 signal loadout_changed
-signal look_changed(mode: int)  # 0 ink, 1 ink without outline, 2 plain (models with a "look")
+signal look_changed(mode: int)  # 0 toon, 1 plain (models with a "look")
 
 ## SETTLE: a strike was parried early; its swing still plays out to impact
 ## before the opening starts.
@@ -126,7 +126,7 @@ var has_3d := false
 var enemy_screen_pos := Vector2.ZERO
 var show_guide := true
 var look_mode := 0
-const LOOK_NAMES := ["Ink", "Ink, no line", "Plain"]
+const LOOK_NAMES := ["Toon", "Plain"]
 var build_label := "dev build"
 var player_screen_pos := Vector2.ZERO
 var fizzle_read: Array = []  # what a fizzled stroke was read as, shown under "Fizzle"
@@ -1391,8 +1391,9 @@ func _draw() -> void:
 	draw_string(font, g.position + Vector2(0, g.size.y * 0.62), "Guide " + ("ON" if show_guide else "OFF"), HORIZONTAL_ALIGNMENT_CENTER, g.size.x, 20, Color(1, 1, 1, 0.8 if show_guide else 0.45))
 	if _has_look():
 		var lr := _look_toggle_rect()
-		draw_rect(lr, Color(1, 1, 1, 0.12 if look_mode != 2 else 0.05))
-		draw_string(font, lr.position + Vector2(0, lr.size.y * 0.62), LOOK_NAMES[look_mode], HORIZONTAL_ALIGNMENT_CENTER, lr.size.x, 18, Color(1, 1, 1, 0.8 if look_mode != 2 else 0.45))
+		var plain := look_mode == LOOK_NAMES.size() - 1
+		draw_rect(lr, Color(1, 1, 1, 0.05 if plain else 0.12))
+		draw_string(font, lr.position + Vector2(0, lr.size.y * 0.62), LOOK_NAMES[look_mode], HORIZONTAL_ALIGNMENT_CENTER, lr.size.x, 18, Color(1, 1, 1, 0.45 if plain else 0.8))
 
 	# Phase info
 	var info := ""

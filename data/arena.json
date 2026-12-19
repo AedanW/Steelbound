@@ -44,7 +44,7 @@
     "cast": 100
   },
   "ink_look": {
-    "_note": "Graphic-novel look for painted models (a model entry's \"look\": \"ink\"). key_dir/rim_dir: world directions the key and rim light come from (the arena sun is ignored). threshold: higher puts more of the form in shadow. Glow (entry's \"glow_mask\": R eyes, G bone, B cloth) lights parts from within under the shader only; eye_sprite is the soft glow drawn on each point in the entry's \"eyes\". Colours are hex.",
+    "_note": "Base numbers for painted models (a model entry's \"look\": \"ink\"), shown as the \"Toon\" look with toon_look's overrides on top. key_dir/rim_dir: world directions the key and rim light come from (the arena sun is ignored). threshold: higher puts more of the form in shadow. Glow (entry's \"glow_mask\": R eyes, G bone, B cloth) lights parts from within; eye_sprite is the soft glow drawn on each point in the entry's \"eyes\". Colours are hex.",
     "threshold": 0.35,
     "softness": 0.012,
     "lit_gain": 1.05,
@@ -83,5 +83,15 @@
         0.006
       ]
     }
+  },
+  "toon_look": {
+    "_note": "Overrides on ink_look for the \"Toon\" look. delight lifts the shadows drawn into the texture (0-1) so the shader's own shadow edge shades the form; key_dir is the world direction the light comes from (front-right of the enemy, so the form splits down the middle).",
+    "delight": 0.8,
+    "threshold": 0.15,
+    "key_dir": [
+      0.56,
+      0.5,
+      0.66
+    ]
   }
 }

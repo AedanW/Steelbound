@@ -56,6 +56,9 @@ func _init() -> void:
 		["veteran_windup_SW", 1, 3, 330, false],
 		["veteran_opening_block", 2, 0, -1, false],
 		["veteran_break", 3, 0, -1, false],
+		["tripo_guard", 0, 0, -1, false],
+		["tripo_windup_N", 1, 6, 330, false],
+		["tripo_plain", 1, 6, 330, false],
 		["menu", 7, 0, -1, false],
 		["map_overview", 7, 0, -1, false],
 		["map_preview", 7, 0, -1, false],
@@ -118,6 +121,15 @@ func _process(_delta: float) -> bool:
 			duel.choose_enemy(1)
 		if s[0].begins_with("veteran") and duel.enemy_def["id"] != "veteran" and not ("--fake-models" in OS.get_cmdline_user_args()):
 			duel.choose_enemy(2)
+		if s[0].begins_with("tripo") and duel.enemy_def["id"] != "orc_tripo" and not ("--fake-models" in OS.get_cmdline_user_args()):
+			for k in duel.enemies.size():
+				if duel.enemies[k]["id"] == "orc_tripo":
+					duel.choose_enemy(k)
+		if s[0].begins_with("tripo"):
+			var want_look := 1 if s[0] == "tripo_plain" else 0  # Toon, or Plain
+			if duel.look_mode != want_look:
+				duel.look_mode = want_look
+				duel.look_changed.emit(want_look)
 	duel.phase = s[1]
 	if s[0] == "flurry":
 		duel.flurry_dir = 7
