@@ -85,13 +85,13 @@
     }
   },
   "toon_look": {
-    "_note": "Overrides on ink_look for the \"Toon\" look. delight lifts the shadows drawn into the texture (0-1) so the shader's own shadow edge shades the form; key_dir is the world direction the light comes from (front-right of the enemy, so the form splits down the middle).",
+    "_note": "Overrides on ink_look for the \"Toon\" look. delight lifts the shadows drawn into the texture (0-1) so the shader's own shadow edge shades the form; key_dir is the world direction the light comes from. From the side (Dec 19) so the form splits into a lit half and a shadow half; the old front-right key lit nearly all of him, so Toon looked the same as Painted.",
     "delight": 0.8,
-    "threshold": 0.15,
+    "threshold": 0.2,
     "key_dir": [
-      0.56,
-      0.5,
-      0.66
+      0.85,
+      0.35,
+      0.25
     ]
   },
   "painted_look": {

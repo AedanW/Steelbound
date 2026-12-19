@@ -149,6 +149,8 @@ func _build_ground() -> void:
 	# backdrop's ground and fades into it (scene_floor.gdshader). Fighters get
 	# contact shadows from add_contact_shadow.
 	var g: Dictionary = def.get("ground", {})
+	if g.is_empty():
+		return  # no floor: the fighters stand in the void
 	var size := float(g.get("size", 90.0))
 	var mi := MeshInstance3D.new()
 	var plane := PlaneMesh.new()

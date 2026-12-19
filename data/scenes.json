@@ -1,7 +1,32 @@
 {
   "_note": "Arena scenes. default is the one every duel uses for now. backdrop: Aedan's painted image on a card that follows the camera; horizon_frac is where its horizon sits from the top (0-1), and the card is moved so that line meets the 3D floor's horizon whatever the camera's tilt; overscan makes the card taller than the view so tilting never shows its edge. ground.haze must match the backdrop's flat ground colour so the floor fades into it. Lighting: sun is the key light from the camera side (pitch, yaw in degrees; yaw 30 lights the fighters' fronts), rim a shadowless back light from the painted sunset. Painted models (the Tripo orc) keep their own Toon look and ignore these lights.",
-  "default": "orc_camp_dusk",
+  "default": "void",
   "scenes": {
+    "void": {
+      "name": "Empty void",
+      "_note": "No backdrop, no floor: fighters on a dark background (Aedan, Dec 19). orc_camp_dusk is kept below for later.",
+      "clear_color": "#0e0c12",
+      "ambient": {
+        "color": "#c4c0cc",
+        "energy": 0.55
+      },
+      "sun": {
+        "color": "#fff0e0",
+        "energy": 0.9,
+        "pitch_deg": -40,
+        "yaw_deg": 30,
+        "shadows": false
+      },
+      "toon_threshold": 0.05,
+      "outline_px": 2.2,
+      "ink": "#1a0c18",
+      "rim": {
+        "color": "#ffd18c",
+        "energy": 0.5,
+        "pitch_deg": -12,
+        "yaw_deg": 160
+      }
+    },
     "orc_camp_dusk": {
       "name": "Orc war camp, dusk",
       "clear_color": "#5a2f62",
