@@ -190,7 +190,9 @@
       "blurb": "Your Tripo orc with the old orc's moves. Same fight as the brute.",
       "model": {
         "path": "res://models/orc_tripo.glb",
-        "scale": 1.1,
+        "scale": 1.38,
+        "_scale_note": "1.38 makes him about 2.45 m (8 ft); camera lifts so overhead wind-ups stay in frame",
+        "camera": {"pos_raise": 0.12, "look_raise": 0.45},
         "yaw_deg": 0,
         "look": "ink",
         "glow_mask": "res://models/orc_tripo_glow.png",

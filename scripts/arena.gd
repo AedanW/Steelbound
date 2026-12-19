@@ -223,6 +223,7 @@ func _aim(f: Dictionary, world_dir: Vector3, delta: float, rate: float) -> void:
 func _process(delta: float) -> void:
 	var now: float = duel.clock_ms
 	var rate := c("pose_smoothing")
+	_update_eye_sprites()
 
 	# Enemy sword
 	var enemy_guard := Vector3(-0.15, 0.45, 1.0)
@@ -330,6 +331,7 @@ func _player_swing(dir: int) -> void:
 
 ## A different enemy was picked: swap the enemy's model for its own.
 func _on_enemy_chosen(def: Dictionary) -> void:
+	_frame_enemy(def.get("model", {}))
 	if models_override.has("enemy"):
 		return  # tests pin the model
 	var old: Node3D = enemy.get("model")
@@ -343,6 +345,17 @@ func _on_enemy_chosen(def: Dictionary) -> void:
 	_attach_entry(enemy, def.get("model", {}), "enemy")
 	enemy_block_until = -1.0
 	enemy_flinch_until = -1.0
+
+
+## Tall enemies lift the camera so overhead wind-ups stay in frame: the model
+## entry's "camera": {"pos_raise": m, "look_raise": m}, added to arena.json's
+## camera_pos and camera_look heights. Other enemies get the plain camera.
+func _frame_enemy(entry: Dictionary) -> void:
+	if camera == null:
+		return
+	var cam: Dictionary = entry.get("camera", {})
+	camera.position = _v3("camera_pos") + Vector3(0, float(cam.get("pos_raise", 0.0)), 0)
+	camera.look_at(_v3("camera_look") + Vector3(0, float(cam.get("look_raise", 0.0)), 0))
 
 
 ## Gives the player's model every loadout weapon on its weapon bone (copying
@@ -465,6 +478,7 @@ func _attach_entry(f: Dictionary, entry: Dictionary, side: String) -> void:
 var look_mode := 0
 var ink_parts: Array = []  # {mi, surface, toon}
 var ink_extras: Array = []  # eye glow sprites, hidden in plain mode
+var eye_follow: Array = []  # {node, sk, v, bones, weights, binds}: sprites skinned like the face under them
 
 
 func _apply_ink(model: Node, entry: Dictionary) -> void:
@@ -531,25 +545,18 @@ func _set_look_params(m: ShaderMaterial, look: Dictionary) -> void:
 			m.set_shader_parameter(key, float(v))
 
 
-## Soft additive glow on each eye, pinned to the head bone so it follows the pose.
+## Soft additive glow on each eye. Each sprite is skinned with the weights of
+## the face vertex nearest its point, so it stays on the painted eye in every
+## pose (the face blends head, neck and spine; pinning to the head bone alone
+## left the glows on the brow).
 func _eye_sprites(model: Node, eyes: Array, sp: Dictionary) -> void:
+	eye_follow = eye_follow.filter(func(e): return is_instance_valid(e["node"]))
 	if eyes.is_empty():
 		return
 	var skels := model.find_children("*", "Skeleton3D", true, false)
 	if skels.is_empty():
 		return
 	var sk: Skeleton3D = skels[0]
-	var head := -1
-	for b in sk.get_bone_count():
-		if sk.get_bone_name(b).to_lower().ends_with("head"):
-			head = b
-			break
-	if head < 0:
-		return
-	var att := BoneAttachment3D.new()
-	sk.add_child(att)
-	att.bone_idx = head
-	var rest := sk.get_bone_global_rest(head)
 	var sh := Shader.new()
 	sh.code = "shader_type spatial; render_mode unshaded, blend_add, depth_draw_never, cull_disabled; uniform vec4 c:source_color; uniform float hot = 2.0; void vertex(){ MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]); MODELVIEW_NORMAL_MATRIX = mat3(MODELVIEW_MATRIX); } void fragment(){ float d = length(UV - 0.5) * 2.0; float a = pow(clamp(1.0 - d, 0.0, 1.0), 2.0); float core = pow(clamp(1.0 - d * 3.0, 0.0, 1.0), 2.0); ALBEDO = c.rgb * a * hot + vec3(1.0, 0.95, 0.8) * core * hot * (0.8 + 0.2 * sin(TIME * 2.2)); }"
 	var mat := ShaderMaterial.new()
@@ -559,15 +566,83 @@ func _eye_sprites(model: Node, eyes: Array, sp: Dictionary) -> void:
 	var size := float(sp.get("size", 0.05))
 	var fwd: Array = sp.get("offset", [0, 0, 0.006])
 	for e in eyes:
+		var v := Vector3(e[0], e[1], e[2]) + Vector3(fwd[0], fwd[1], fwd[2])
+		var w := _nearest_skin_weights(model, sk, v)
+		if w.is_empty():
+			continue
 		var q := MeshInstance3D.new()
 		var qm := QuadMesh.new()
 		qm.size = Vector2(size, size)
 		q.mesh = qm
 		q.material_override = mat
 		q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		q.position = rest.affine_inverse() * (Vector3(e[0], e[1], e[2]) + Vector3(fwd[0], fwd[1], fwd[2]))
-		att.add_child(q)
+		sk.add_child(q)
 		ink_extras.append(q)
+		w["node"] = q
+		w["sk"] = sk
+		w["v"] = v
+		eye_follow.append(w)
+	_update_eye_sprites()
+
+
+## Bones, weights and bind poses of the skinned vertex nearest p (mesh space).
+func _nearest_skin_weights(model: Node, sk: Skeleton3D, p: Vector3) -> Dictionary:
+	var best := INF
+	var out := {}
+	for mi in model.find_children("*", "MeshInstance3D", true, false):
+		var skin: Skin = (mi as MeshInstance3D).skin
+		if skin == null:
+			continue
+		var bind_of := {}
+		for k in skin.get_bind_count():
+			var bi := skin.get_bind_bone(k)
+			if bi < 0:
+				bi = sk.find_bone(skin.get_bind_name(k))
+			bind_of[k] = [bi, skin.get_bind_pose(k)]
+		for s in mi.mesh.get_surface_count():
+			var arr: Array = mi.mesh.surface_get_arrays(s)
+			if arr[Mesh.ARRAY_BONES] == null:
+				continue
+			var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			var bones = arr[Mesh.ARRAY_BONES]
+			var wts = arr[Mesh.ARRAY_WEIGHTS]
+			var per := int(bones.size() / verts.size())
+			for i in verts.size():
+				var d := verts[i].distance_squared_to(p)
+				if d >= best:
+					continue
+				best = d
+				var bl := []
+				var wl := []
+				var bp := []
+				for j in per:
+					var wt: float = wts[i * per + j]
+					var k: int = bones[i * per + j]
+					if wt > 0.0 and bind_of.has(k):
+						bl.append(bind_of[k][0])
+						wl.append(wt)
+						bp.append(bind_of[k][1])
+				out = {"bones": bl, "weights": wl, "binds": bp}
+	return out
+
+
+## Moves each eye sprite where the skin puts its point this frame.
+func _update_eye_sprites() -> void:
+	for e in eye_follow:
+		if not is_instance_valid(e["node"]):
+			continue
+		var q: Node3D = e["node"]
+		if not q.visible:
+			continue
+		var sk: Skeleton3D = e["sk"]
+		var pos := Vector3.ZERO
+		var total := 0.0
+		for j in e["bones"].size():
+			var wt: float = e["weights"][j]
+			pos += (sk.get_bone_global_pose(e["bones"][j]) * (e["binds"][j] as Transform3D) * (e["v"] as Vector3)) * wt
+			total += wt
+		if total > 0.0:
+			q.position = pos / total
 
 
 func set_look(mode: int) -> void:
