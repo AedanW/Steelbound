@@ -6,12 +6,21 @@ extends SceneTree
 ## xvfb-run -s "-screen 0 1280x720x24" godot --rendering-driver opengl3 --resolution 1280x720 \
 ##     -s tests/style/style_test.gd -- <out_dir> [--enemy res://models/style_test/orc_style.glb]
 ##
+## Options: --enemy-height M (scale the enemy to M metres), --painted (the enemy's
+## texture carries drawn shading; the shader only tints, rims and shades lightly),
+## --delight A (lift drawn shadows 0-1 and use full toon shading), --key-yaw D
+## (move the key light; about 40 suits --delight), --frames N (dark-flame animation).
+##
 ## Any material named Glow_* (Glow_Eyes, Glow_Scars, ...) glows in the scene's
 ## glow colour. Models without one fall back to the orc's amber eye material
 ## plus a mock halo.
 
 var out_dir := "/tmp/style"
 var enemy_path := "res://models/orc.glb"
+var painted := false         # --painted: enemy texture carries its own shading; the shader only tints, rims and shades lightly
+var delight := -1.0          # --delight A: lift the enemy texture's painted shadows (0-1) and use full toon shading
+var key_yaw := -999.0        # --key-yaw D: override the key light's yaw (degrees) in every preset
+var enemy_height := 0.0      # --enemy-height M: scale the enemy so it stands M metres tall
 var anim_frames := 0          # --frames N: render N frames of the dark-flame preset only
 var anim_i := 0
 var flames: Array = []
@@ -60,6 +69,16 @@ func _init() -> void:
 	var e := args.find("--enemy")
 	if e >= 0 and e + 1 < args.size():
 		enemy_path = args[e + 1]
+	var h := args.find("--enemy-height")
+	if h >= 0 and h + 1 < args.size():
+		enemy_height = float(args[h + 1])
+	painted = args.has("--painted")
+	var ky := args.find("--key-yaw")
+	if ky >= 0 and ky + 1 < args.size():
+		key_yaw = float(args[ky + 1])
+	var dl := args.find("--delight")
+	if dl >= 0 and dl + 1 < args.size():
+		delight = float(args[dl + 1])
 	var f := args.find("--frames")
 	if f >= 0 and f + 1 < args.size():
 		anim_frames = int(args[f + 1])
@@ -119,6 +138,8 @@ func _build(p: Dictionary) -> void:
 		sun.light_color = p["key"]
 		sun.light_energy = p["key_e"]
 		sun.rotation_degrees = p["key_rot"]
+		if key_yaw > -999.0:
+			sun.rotation_degrees.y = key_yaw
 		sun.shadow_enabled = true
 		_backdrop(p)
 	else:
@@ -214,6 +235,10 @@ func _fighter(path: String, pos: Vector3, yaw: float, clip: String, t: float, p:
 		ap.play(clip)
 		ap.seek(t, true)
 		ap.pause()
+	if is_enemy and enemy_height > 0.0:
+		var top := _mesh_top(model, Transform3D())
+		if top > 0.0:
+			model.scale = Vector3.ONE * (enemy_height / top)
 	if p["toon"]:
 		_apply_toon(model, p, is_enemy)
 		if is_enemy and not _has_glow_material(model):
@@ -246,19 +271,38 @@ func _apply_toon(n: Node, p: Dictionary, is_enemy: bool) -> void:
 				emissive = src.emission_enabled
 			if src and src.resource_name.begins_with("Glow_"):
 				emissive = true
+			var arrs := mesh.surface_get_arrays(i)
+			if arrs[Mesh.ARRAY_COLOR] == null:
+				m.set_shader_parameter("use_vcol", false)
+				m.set_shader_parameter("blur_lod", 2.0)
 			if tex:
 				m.set_shader_parameter("albedo_tex", tex)
 			else:
 				m.set_shader_parameter("use_tex", false)
 			m.set_shader_parameter("albedo", col)
 			m.set_shader_parameter("rim_color", p["rim"])
+			if delight >= 0.0 and is_enemy:
+				m.set_shader_parameter("delight", delight)
+				m.set_shader_parameter("blur_lod", 0.0)
+				m.set_shader_parameter("saturate_by", 1.0)
+				m.set_shader_parameter("threshold", 0.15)
+			if painted and is_enemy:
+				m.set_shader_parameter("shade_amount", 0.3)
+				m.set_shader_parameter("blur_lod", 0.0)
+				m.set_shader_parameter("saturate_by", 1.0)
 			if emissive:
 				m.set_shader_parameter("emission_color", p["eye"])
 				m.set_shader_parameter("emission_energy", 3.0)
 			var o := ShaderMaterial.new()
 			o.shader = outline
 			o.set_shader_parameter("ink", p["ink"])
-			o.set_shader_parameter("width", 0.009 if is_enemy else 0.007)
+			var sc: float = 1.0
+			var up: Node = n
+			while up:
+				if up is Node3D:
+					sc *= (up as Node3D).scale.x
+				up = up.get_parent()
+			o.set_shader_parameter("width", (0.009 if is_enemy else 0.007) / maxf(sc, 0.0001))
 			m.next_pass = o
 			n.set_surface_override_material(i, m)
 	for c in n.get_children():
@@ -357,3 +401,18 @@ func _has_glow_material(n: Node) -> bool:
 		if _has_glow_material(c):
 			return true
 	return false
+
+
+## Highest point of the model's meshes in its own space (rest pose).
+func _mesh_top(n: Node, xf: Transform3D) -> float:
+	var top := 0.0
+	var here := xf
+	if n is Node3D:
+		here = xf * n.transform
+	if n is MeshInstance3D:
+		var ab: AABB = n.get_aabb()
+		for i in 8:
+			top = maxf(top, (here * ab.get_endpoint(i)).y)
+	for c in n.get_children():
+		top = maxf(top, _mesh_top(c, here))
+	return top
