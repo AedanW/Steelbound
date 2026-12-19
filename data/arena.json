@@ -162,13 +162,13 @@
         "path": "res://models/orc_warrior.glb",
         "label": "Orc warrior",
         "sub": "new Tripo model, unrigged (rest pose)",
-        "height_m": 2.45
+        "height_m": 2.55
       }
     ],
     "fov": 26,
     "painted": {
       "path": "res://models/orc_painted.glb",
-      "height_m": 2.45,
+      "height_m": 2.55,
       "sub": "new Tripo export, unrigged (rest pose)"
     }
   }
