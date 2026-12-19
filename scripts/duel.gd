@@ -1458,7 +1458,8 @@ func _draw_panels(size: Vector2, font: Font) -> void:
 	if _charges_on():
 		head = "SPELLS  charges %d / %d" % [int(charges), int(_max_charges())]
 	draw_string(font, Vector2(30, 34), head, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(blue, 0.8 * spell_dim))
-	_draw_move_list(spells, cast_input, casting, casting, 66, 30, 140, 40, 13.0, font, blue, spell_dim)
+	# Compact rows so the last spell clears the player's head (about y 240).
+	_draw_move_list(spells, cast_input, casting, casting, 60, 30, 150, 34, 11.0, font, blue, spell_dim, false, 29.0, 19)
 	# Weapon: name, style, break combos (usable in breaks)
 	var x := size.x - 360.0
 	var y := size.y * 0.3
@@ -1479,7 +1480,7 @@ func _draw_panels(size: Vector2, font: Font) -> void:
 
 ## A list of named arrow symbols. Steps entered so far light up on every entry
 ## that still matches; while casting, entries that can't match fade out.
-func _draw_move_list(list: Array, input: Array, active: bool, fade_others: bool, y: float, name_x: float, arrows_x: float, step: float, r: float, font: Font, hi: Color, dim := 1.0, loop := false) -> float:
+func _draw_move_list(list: Array, input: Array, active: bool, fade_others: bool, y: float, name_x: float, arrows_x: float, step: float, r: float, font: Font, hi: Color, dim := 1.0, loop := false, row_h := 36.0, name_size := 22) -> float:
 	var n := input.size()
 	for item in list:
 		var sym: Array = item["symbol"]
@@ -1489,12 +1490,12 @@ func _draw_move_list(list: Array, input: Array, active: bool, fade_others: bool,
 		if not active and not fade_others and casting:
 			row_alpha = 0.35
 		row_alpha *= dim
-		draw_string(font, Vector2(name_x, y + 7), item["name"], HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(1, 1, 1, 0.85 * row_alpha))
+		draw_string(font, Vector2(name_x, y + 7), item["name"], HORIZONTAL_ALIGNMENT_LEFT, -1, name_size, Color(1, 1, 1, 0.85 * row_alpha))
 		for i in sym.size():
 			var done := active and matching and posmod(i - off, sym.size()) < n
 			var col := Color(hi, dim) if done else Color(1, 1, 1, 0.7 * row_alpha)
 			_draw_arrow(Vector2(arrows_x + i * step, y), DIR_NAMES.find(sym[i]), r, col, 4.0 if done else 3.0)
-		y += 36
+		y += row_h
 	return y
 
 
