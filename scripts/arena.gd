@@ -826,48 +826,35 @@ func _on_compare(on: bool, tint: int) -> void:
 
 
 func _build_compare() -> void:
-	var entry: Dictionary = {}
-	for e in duel.enemies:
-		if e.get("id", "") == str(cfg.get("compare_enemy", "orc_tripo")):
-			entry = e.get("model", {})
-	if entry.is_empty() or not ResourceLoader.exists(str(entry.get("path", ""))):
+	var figs := compare_figures(cfg, duel.enemies)
+	if figs.is_empty():
 		return
 	_set_fighters_visible(false)
 	compare_root = Node3D.new()
 	add_child(compare_root)
 	var cc: Dictionary = cfg.get("compare", {})
-	var painted_alt: Dictionary = cc.get("painted", {})
-	var extras: Array = cc.get("extra", []).filter(func(x): return ResourceLoader.exists(str(x.get("path", ""))))
-	var n := 2 + extras.size()
+	var n := figs.size()
 	var spacing := float(cc.get("spacing_m", 2.0 * float(cc.get("gap_m", 0.95))))
 	var looks: Array = []  # [parts, "painted" or "toon"] per figure, applied once all are built
-	var ref_height := 0.0
+	compare_toon = []
 	for i in n:
+		var f: Dictionary = figs[i]
 		var holder := Node3D.new()
 		compare_root.add_child(holder)
 		holder.position = Vector3((float(i) - float(n - 1) / 2.0) * spacing, 0, 0)
-		# figure 0: the Painted figure (compare.painted replaces the Tripo orc there), 1: Toon, then extras
-		var alt: Dictionary = {}
-		if i == 0 and ResourceLoader.exists(str(painted_alt.get("path", ""))):
-			alt = painted_alt
-		elif i >= 2:
-			alt = extras[i - 2]
-		var path: String = str(alt["path"]) if not alt.is_empty() else str(entry["path"])
-		var model: Node3D = (load(path) as PackedScene).instantiate()
+		var model: Node3D = (load(str(f["path"])) as PackedScene).instantiate()
 		holder.add_child(model)
-		if alt.is_empty():
-			model.scale = Vector3.ONE * float(entry.get("scale", 1.0))
-			if ref_height <= 0.0:
-				ref_height = _model_height(model)
-		else:
+		if f.has("height_m"):
 			var h := _model_height(model)
-			var want := float(alt.get("height_m", ref_height))
-			if h > 0.001 and want > 0.0:
-				model.scale = Vector3.ONE * (want / h)
-		var parts: Array = _apply_ink(model, entry if alt.is_empty() else {})
-		looks.append([parts, "toon" if i == 1 else "painted"])
-		if i == 1:
-			compare_toon = parts
+			if h > 0.001:
+				model.scale = Vector3.ONE * (float(f["height_m"]) / h)
+		else:
+			model.scale = Vector3.ONE * float(f.get("scale", 1.0))
+		var parts: Array = _apply_ink(model, f.get("entry", {}))
+		var look := str(f.get("look", "painted"))
+		looks.append([parts, look])
+		if look == "toon":
+			compare_toon.append_array(parts)
 		var aps := model.find_children("*", "AnimationPlayer", true, false)
 		if not aps.is_empty():
 			var ap: AnimationPlayer = aps[0]
@@ -891,6 +878,27 @@ func _build_compare() -> void:
 	if scene_set != null:
 		scene_set.align_backdrop(camera)
 	_on_compare_pose(duel.compare_rest)
+
+
+## The Compare looks figures from arena.json compare.figures: each names an
+## enemy id (its model, scale and look settings) or a GLB path (with height_m),
+## plus a look ("painted" or "toon"), a label and a sub line. Missing files are
+## skipped. Also used by the HUD for the labels.
+static func compare_figures(arena_cfg: Dictionary, enemies: Array) -> Array:
+	var out: Array = []
+	for f in arena_cfg.get("compare", {}).get("figures", []):
+		var d: Dictionary = (f as Dictionary).duplicate()
+		if d.has("enemy"):
+			for e in enemies:
+				if e.get("id", "") == str(d["enemy"]):
+					var m: Dictionary = e.get("model", {})
+					d["entry"] = m
+					d["path"] = m.get("path", "")
+					if not d.has("height_m"):
+						d["scale"] = float(m.get("scale", 1.0))
+		if ResourceLoader.exists(str(d.get("path", ""))):
+			out.append(d)
+	return out
 
 
 ## Height of a model's meshes in world space (metres), for matching sizes.

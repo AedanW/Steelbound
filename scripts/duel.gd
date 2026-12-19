@@ -1589,7 +1589,10 @@ func _menu_card(i: int) -> Rect2:
 	var row := i / per_row
 	var in_row := mini(per_row, enemies.size() - row * per_row)
 	var cw := minf(280.0, (size.x - 80.0 - gap * (per_row - 1)) / per_row)
-	var ch := 150.0
+	# cards shrink so every row fits above the Back to the map button
+	var rows := int(ceil(float(enemies.size()) / per_row))
+	var room := _map_button_rect().position.y - 16.0 - size.y * 0.22
+	var ch := minf(150.0, (room - gap * (rows - 1)) / maxf(rows, 1))
 	var total := in_row * cw + (in_row - 1) * gap
 	return Rect2(Vector2((size.x - total) / 2.0 + (i % per_row) * (cw + gap), size.y * 0.22 + row * (ch + gap)), Vector2(cw, ch))
 
@@ -1606,7 +1609,7 @@ func _draw_menu(size: Vector2, font: Font) -> void:
 		draw_rect(r, Color(1, 1, 1, 0.08))
 		draw_rect(r, Color(1, 0.8, 0.4, 0.7), false, 2.0)
 		_text(font, r.position + Vector2(0, 40), str(e.get("name", e.get("id", ""))), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 26, Color(1, 0.85, 0.5))
-		draw_multiline_string(font, r.position + Vector2(16, 76), str(e.get("blurb", "")), HORIZONTAL_ALIGNMENT_CENTER, r.size.x - 32, 17, 3, Color(1, 1, 1, 0.75))
+		draw_multiline_string(font, r.position + Vector2(16, 76), str(e.get("blurb", "")), HORIZONTAL_ALIGNMENT_CENTER, r.size.x - 32, 17, 3 if r.size.y >= 150.0 else 2, Color(1, 1, 1, 0.75))
 	var m := _map_button_rect()
 	draw_rect(m, Color(1, 0.8, 0.4, 0.15))
 	draw_rect(m, Color(1, 0.8, 0.4, 0.8), false, 2.0)
@@ -1657,22 +1660,12 @@ func _compare_tints() -> Array:
 	return get_meta("tints")
 
 
-## Extra models on the Compare looks screen (arena.json compare.extra), for the labels.
-var _compare_extra_cache = null
-func _compare_extras() -> Array:
-	if _compare_extra_cache == null:
-		var a: Dictionary = _load_json("res://data/arena.json")
-		_compare_extra_cache = a.get("compare", {}).get("extra", []).filter(func(x): return ResourceLoader.exists(str(x.get("path", ""))))
-	return _compare_extra_cache
-
-
-## Subtitle for the Painted figure: compare.painted.sub when that model is set.
-var _compare_painted_cache = null
-func _compare_painted_sub() -> String:
-	if _compare_painted_cache == null:
-		var pa: Dictionary = _load_json("res://data/arena.json").get("compare", {}).get("painted", {})
-		_compare_painted_cache = str(pa.get("sub", "the texture's own shading")) if ResourceLoader.exists(str(pa.get("path", ""))) else "the texture's own shading"
-	return _compare_painted_cache
+## The Compare looks figures (arena.json compare.figures), for the labels.
+var _compare_figs_cache = null
+func _compare_figs() -> Array:
+	if _compare_figs_cache == null:
+		_compare_figs_cache = preload("res://scripts/arena.gd").compare_figures(_load_json("res://data/arena.json"), enemies)
+	return _compare_figs_cache
 
 
 func _compare_back_rect() -> Rect2:
@@ -1686,9 +1679,11 @@ func _compare_tint_rect() -> Rect2:
 
 
 func _draw_compare(size: Vector2, font: Font) -> void:
-	var cols: Array = [["Painted", _compare_painted_sub()], ["Toon", "painted shading lifted, shader shadow"]]
-	for x in _compare_extras():
-		cols.append([str(x.get("label", "")), str(x.get("sub", ""))])
+	var cols: Array = []
+	for f in _compare_figs():
+		cols.append([str(f.get("label", "")), str(f.get("sub", ""))])
+	if cols.is_empty():
+		return
 	var cw := size.x / float(cols.size())
 	for i in cols.size():
 		_text(font, Vector2(cw * i, 58), cols[i][0], HORIZONTAL_ALIGNMENT_CENTER, cw, 30, Color(1, 0.85, 0.5))

@@ -139,7 +139,7 @@
   ],
   "compare_enemy": "orc_tripo",
   "compare": {
-    "_note": "Practice menu > Compare looks: the Tripo orc in Painted and Toon, then each extra model (Painted look, scaled to height_m, or to the Tripo orc's mesh height without it). spacing_m is the distance between figures; with extras the camera uses wide_camera_pos. fov: the Compare camera's lens (narrow and far back, so figures at the sides aren't stretched by the wide duel lens). painted: optional model shown as the Painted figure in place of the Tripo orc (path, height_m, sub).",
+    "_note": "Practice menu > Compare looks. figures: each an enemy id (uses its model and scale) or a GLB path with height_m; look painted or toon (Shadow T tints the toon figures); label and sub are shown above it. spacing_m is the distance between figures; with more than two the camera uses wide_camera_pos. fov: the Compare camera's lens (narrow and far back, so figures at the sides aren't stretched).",
     "gap_m": 0.95,
     "camera_pos": [
       0,
@@ -151,25 +151,38 @@
       1.25,
       0
     ],
-    "spacing_m": 3.6,
+    "spacing_m": 2.75,
     "wide_camera_pos": [
       0,
       1.35,
       13.8
     ],
-    "extra": [
-      {
-        "path": "res://models/orc_warrior.glb",
-        "label": "Orc warrior",
-        "sub": "new Tripo model, unrigged (rest pose)",
-        "height_m": 2.55
-      }
-    ],
     "fov": 26,
-    "painted": {
-      "path": "res://models/orc_painted.glb",
-      "height_m": 2.55,
-      "sub": "new Tripo export, unrigged (rest pose)"
-    }
+    "figures": [
+      {
+        "enemy": "orc_shaded_og",
+        "look": "painted",
+        "label": "Shaded OG",
+        "sub": "option 1: painted orc, battle axe"
+      },
+      {
+        "enemy": "orc_angular_machete",
+        "look": "painted",
+        "label": "Angular machete",
+        "sub": "option 2"
+      },
+      {
+        "enemy": "orc_rounded_machete",
+        "look": "painted",
+        "label": "Rounded machete",
+        "sub": "option 3"
+      },
+      {
+        "enemy": "orc_tripo",
+        "look": "painted",
+        "label": "Current orc",
+        "sub": "rigged shadeless export"
+      }
+    ]
   }
 }
