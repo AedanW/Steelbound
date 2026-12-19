@@ -418,6 +418,8 @@ func _attach_entry(f: Dictionary, entry: Dictionary, side: String) -> void:
 	model.scale = Vector3.ONE * float(entry.get("scale", 1.0))
 	model.rotation_degrees.y = float(entry.get("yaw_deg", 0.0))
 	root.add_child(model)
+	if entry.get("look", "") == "ink":
+		_apply_ink(model)
 	var players := model.find_children("*", "AnimationPlayer", true, false)
 	if players.is_empty():
 		push_warning("%s model has no AnimationPlayer; showing it unanimated" % side)
@@ -431,6 +433,42 @@ func _attach_entry(f: Dictionary, entry: Dictionary, side: String) -> void:
 	var skels := model.find_children("*", "Skeleton3D", true, false)
 	if not skels.is_empty():
 		f["skel"] = skels[0]
+
+
+## Graphic-novel look for painted models (a model entry's "look": "ink"):
+## sharp texture, hard tinted shadow, warm rim, constant-width ink outline.
+## Numbers in arena.json "ink_look".
+func _apply_ink(model: Node) -> void:
+	var look: Dictionary = cfg.get("ink_look", {})
+	var shader: Shader = load("res://shaders/ink.gdshader")
+	var outline: Shader = load("res://shaders/ink_outline.gdshader")
+	for mi in model.find_children("*", "MeshInstance3D", true, false):
+		var mesh: Mesh = mi.mesh
+		for i in mesh.get_surface_count():
+			var src := mesh.surface_get_material(i) as BaseMaterial3D
+			var m := ShaderMaterial.new()
+			m.shader = shader
+			if src:
+				m.set_shader_parameter("use_tex", src.albedo_texture != null)
+				m.set_shader_parameter("albedo_tex", src.albedo_texture)
+				m.set_shader_parameter("albedo", src.albedo_color)
+				m.set_shader_parameter("use_vcol", src.vertex_color_use_as_albedo)
+			for key in ["threshold", "softness", "lit_gain", "rim_strength", "rim_width"]:
+				if look.has(key):
+					m.set_shader_parameter(key, float(look[key]))
+			for key in ["key_dir", "rim_dir"]:
+				if look.has(key):
+					var v: Array = look[key]
+					m.set_shader_parameter(key, Vector3(v[0], v[1], v[2]))
+			for key in ["shadow_tint", "rim_color"]:
+				if look.has(key):
+					m.set_shader_parameter(key, Color(look[key]))
+			var o := ShaderMaterial.new()
+			o.shader = outline
+			o.set_shader_parameter("width_px", float(look.get("outline_px", 2.2)))
+			o.set_shader_parameter("ink", Color(look.get("ink", "#0a080d")))
+			m.next_pass = o
+			mi.set_surface_override_material(i, m)
 
 
 ## Blend time when switching into a clip, by clip family (arena.json blend_ms).

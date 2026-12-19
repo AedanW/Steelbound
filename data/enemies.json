@@ -191,7 +191,8 @@
       "model": {
         "path": "res://models/orc_tripo.glb",
         "scale": 1.1,
-        "yaw_deg": 0
+        "yaw_deg": 0,
+        "look": "ink"
       },
       "tuning": {
         "enemy_max_health": 120,
