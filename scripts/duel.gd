@@ -1657,6 +1657,15 @@ func _compare_tints() -> Array:
 	return get_meta("tints")
 
 
+## Extra models on the Compare looks screen (arena.json compare.extra), for the labels.
+var _compare_extra_cache = null
+func _compare_extras() -> Array:
+	if _compare_extra_cache == null:
+		var a: Dictionary = _load_json("res://data/arena.json")
+		_compare_extra_cache = a.get("compare", {}).get("extra", []).filter(func(x): return ResourceLoader.exists(str(x.get("path", ""))))
+	return _compare_extra_cache
+
+
 func _compare_back_rect() -> Rect2:
 	var size := get_viewport_rect().size
 	return Rect2(Vector2(size.x / 2.0 + 20, size.y - 96), Vector2(200, 60))
@@ -1668,10 +1677,13 @@ func _compare_tint_rect() -> Rect2:
 
 
 func _draw_compare(size: Vector2, font: Font) -> void:
-	_text(font, Vector2(0, 58), "Painted", HORIZONTAL_ALIGNMENT_CENTER, size.x * 0.5, 30, Color(1, 0.85, 0.5))
-	_text(font, Vector2(size.x * 0.5, 58), "Toon", HORIZONTAL_ALIGNMENT_CENTER, size.x * 0.5, 30, Color(1, 0.85, 0.5))
-	_text(font, Vector2(0, 88), "the texture's own shading", HORIZONTAL_ALIGNMENT_CENTER, size.x * 0.5, 17, Color(1, 1, 1, 0.75))
-	_text(font, Vector2(size.x * 0.5, 88), "painted shading lifted, shader shadow", HORIZONTAL_ALIGNMENT_CENTER, size.x * 0.5, 17, Color(1, 1, 1, 0.75))
+	var cols: Array = [["Painted", "the texture's own shading"], ["Toon", "painted shading lifted, shader shadow"]]
+	for x in _compare_extras():
+		cols.append([str(x.get("label", "")), str(x.get("sub", ""))])
+	var cw := size.x / float(cols.size())
+	for i in cols.size():
+		_text(font, Vector2(cw * i, 58), cols[i][0], HORIZONTAL_ALIGNMENT_CENTER, cw, 30, Color(1, 0.85, 0.5))
+		_text(font, Vector2(cw * i, 88), cols[i][1], HORIZONTAL_ALIGNMENT_CENTER, cw, 17, Color(1, 1, 1, 0.75))
 	var tints := _compare_tints()
 	var tname := "Shadow"
 	if not tints.is_empty():

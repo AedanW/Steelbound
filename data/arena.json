@@ -139,7 +139,7 @@
   ],
   "compare_enemy": "orc_tripo",
   "compare": {
-    "_note": "Practice menu > Compare looks: camera and spacing for the two orcs.",
+    "_note": "Practice menu > Compare looks: the Tripo orc in Painted and Toon, then each extra model (Painted look, scaled to height_m, or to the Tripo orc's mesh height without it). spacing_m is the distance between figures; with extras the camera uses wide_camera_pos.",
     "gap_m": 0.95,
     "camera_pos": [
       0,
@@ -150,6 +150,20 @@
       0,
       1.25,
       0
+    ],
+    "spacing_m": 3.6,
+    "wide_camera_pos": [
+      0,
+      1.35,
+      6.0
+    ],
+    "extra": [
+      {
+        "path": "res://models/orc_warrior.glb",
+        "label": "Orc warrior",
+        "sub": "new Tripo model, unrigged (rest pose)",
+        "height_m": 2.45
+      }
     ]
   }
 }

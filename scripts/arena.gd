@@ -835,18 +835,29 @@ func _build_compare() -> void:
 	compare_root = Node3D.new()
 	add_child(compare_root)
 	var cc: Dictionary = cfg.get("compare", {})
-	var gap := float(cc.get("gap_m", 0.95))
-	for i in 2:
+	var extras: Array = cc.get("extra", []).filter(func(x): return ResourceLoader.exists(str(x.get("path", ""))))
+	var n := 2 + extras.size()
+	var spacing := float(cc.get("spacing_m", 2.0 * float(cc.get("gap_m", 0.95))))
+	var looks: Array = []  # [parts, "painted" or "toon"] per figure, applied once all are built
+	var ref_height := 0.0
+	for i in n:
 		var holder := Node3D.new()
 		compare_root.add_child(holder)
-		holder.position = Vector3(-gap if i == 0 else gap, 0, 0)
-		var model: Node3D = (load(str(entry["path"])) as PackedScene).instantiate()
-		model.scale = Vector3.ONE * float(entry.get("scale", 1.0))
+		holder.position = Vector3((float(i) - float(n - 1) / 2.0) * spacing, 0, 0)
+		var path: String = str(entry["path"]) if i < 2 else str(extras[i - 2]["path"])
+		var model: Node3D = (load(path) as PackedScene).instantiate()
 		holder.add_child(model)
-		var parts: Array = _apply_ink(model, entry)
-		for p in parts:
-			var mat: Material = p["painted"] if i == 0 else p["toon"]
-			(p["mi"] as MeshInstance3D).set_surface_override_material(p["surface"], mat)
+		if i < 2:
+			model.scale = Vector3.ONE * float(entry.get("scale", 1.0))
+			if i == 0:
+				ref_height = _model_height(model)
+		else:
+			var h := _model_height(model)
+			var want := float(extras[i - 2].get("height_m", ref_height))
+			if h > 0.001 and want > 0.0:
+				model.scale = Vector3.ONE * (want / h)
+		var parts: Array = _apply_ink(model, entry if i < 2 else {})
+		looks.append([parts, "toon" if i == 1 else "painted"])
 		if i == 1:
 			compare_toon = parts
 		var aps := model.find_children("*", "AnimationPlayer", true, false)
@@ -860,13 +871,28 @@ func _build_compare() -> void:
 			var sh = scene_set.add_contact_shadow(holder, 1.2)
 			if sh != null:
 				sh.reparent(compare_root)
-	var cp: Array = cc.get("camera_pos", [0, 1.3, 4.6])
+	# _apply_ink resets every part to the HUD's look, so set each figure's look last
+	for l in looks:
+		for p in l[0]:
+			(p["mi"] as MeshInstance3D).set_surface_override_material(p["surface"], p[l[1]])
+	var cp: Array = cc.get("wide_camera_pos", cc.get("camera_pos", [0, 1.3, 4.6])) if n > 2 else cc.get("camera_pos", [0, 1.3, 4.6])
 	var cl: Array = cc.get("camera_look", [0, 1.25, 0])
 	camera.position = Vector3(cp[0], cp[1], cp[2])
 	camera.look_at(Vector3(cl[0], cl[1], cl[2]))
 	if scene_set != null:
 		scene_set.align_backdrop(camera)
 	_on_compare_pose(duel.compare_rest)
+
+
+## Height of a model's meshes in world space (metres), for matching sizes.
+func _model_height(model: Node3D) -> float:
+	var lo := INF
+	var hi := -INF
+	for mi in model.find_children("*", "MeshInstance3D", true, false):
+		var box: AABB = (mi as MeshInstance3D).global_transform * (mi as MeshInstance3D).get_aabb()
+		lo = minf(lo, box.position.y)
+		hi = maxf(hi, box.end.y)
+	return hi - lo if hi > lo else 0.0
 
 
 ## Guard: the game's idle clip. Rest: no animation, the model's own bind pose
