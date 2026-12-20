@@ -140,16 +140,11 @@
         "sub": "option 3"
       },
       {
-        "path": "res://models/orc_v3.glb",
+        "path": "res://models/orc_v3_rigged.glb",
         "height_m": 2.55,
         "look": "painted",
         "label": "Orc V3",
-        "sub": "new export, unrigged (no idle yet)",
-        "hand": [
-          -0.21,
-          0.4,
-          0.03
-        ]
+        "sub": "rigged, borrowed duel clips"
       }
     ],
     "weapon": {
