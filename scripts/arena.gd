@@ -864,9 +864,10 @@ func _build_compare() -> void:
 		var aps := model.find_children("*", "AnimationPlayer", true, false)
 		if not aps.is_empty():
 			var ap: AnimationPlayer = aps[0]
-			if ap.has_animation("idle_guard"):
-				ap.play("idle_guard")
-				ap.get_animation("idle_guard").loop_mode = Animation.LOOP_LINEAR
+			var idle := _compare_idle(ap)
+			if idle != "":
+				ap.get_animation(idle).loop_mode = Animation.LOOP_LINEAR
+				ap.play(idle)
 		compare_models.append(model)
 		if scene_set != null:
 			var sh = scene_set.add_contact_shadow(holder, 1.2)
@@ -985,7 +986,18 @@ func _model_height(model: Node3D) -> float:
 	return hi - lo if hi > lo else 0.0
 
 
-## Guard: the game's idle clip. Rest: no animation, the model's own bind pose
+## The clip Compare figures idle in: arena.json compare.idle_clip when the
+## model has it (Aedan's menace_loop), else the duel's idle_guard.
+func _compare_idle(ap: AnimationPlayer) -> String:
+	var want := str(cfg.get("compare", {}).get("idle_clip", "idle_guard"))
+	# Godot's importer drops a "_loop" suffix (and loops the clip): menace_loop -> menace
+	for name in [want, want.trim_suffix("_loop")]:
+		if ap.has_animation(name):
+			return name
+	return "idle_guard" if ap.has_animation("idle_guard") else ""
+
+
+## Idle: compare.idle_clip (or the game's idle). Rest: no animation, the model's own bind pose
 ## (how it came out of Tripo, before the borrowed clips pose it).
 func _on_compare_pose(rest: bool) -> void:
 	for m in compare_models:
@@ -999,8 +1011,8 @@ func _on_compare_pose(rest: bool) -> void:
 			ap.stop()
 			for sk in m.find_children("*", "Skeleton3D", true, false):
 				(sk as Skeleton3D).reset_bone_poses()
-		elif ap.has_animation("idle_guard"):
-			ap.play("idle_guard")
+		elif _compare_idle(ap) != "":
+			ap.play(_compare_idle(ap))
 
 
 ## Compare looks > Light (T): arena.json "light_presets", strongly coloured

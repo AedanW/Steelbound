@@ -64,6 +64,9 @@ func _init() -> void:
 		["compare_red", 7, 0, -1, false],
 		["compare_night", 7, 0, -1, false],
 		["compare_rest", 7, 0, -1, false],
+		["compare_t1.5", 7, 0, -1, false],
+		["compare_t3", 7, 0, -1, false],
+		["compare_t4.5", 7, 0, -1, false],
 		["tripo_plain", 1, 6, 330, false],
 		["menu", 7, 0, -1, false],
 		["map_overview", 7, 0, -1, false],
@@ -151,6 +154,13 @@ func _process(_delta: float) -> bool:
 		elif s[0] == "compare" and duel.compare_tint != 0:
 			duel.compare_tint = 0
 			duel.compare_changed.emit(true, 0)
+		if s[0].begins_with("compare_t"):  # freeze the idle loop at that time (seconds)
+			var at := float(s[0].substr(9))
+			for fig in main.compare_models:
+				for x in (fig as Node).find_children("*", "AnimationPlayer", true, false):
+					var ap: AnimationPlayer = x
+					ap.seek(at, true)
+					ap.pause()
 		if s[0].begins_with("tripo"):
 			var want_look: int = {"tripo_plain": 2, "tripo_painted": 1}.get(s[0], 0)  # Toon, Painted or Plain
 			if duel.look_mode != want_look:

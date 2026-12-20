@@ -1,6 +1,7 @@
 """Copy the duel clips from one Mixamo-rigged GLB onto another Mixamo-rigged GLB.
 
 Usage: python3 tools/retarget_clips.py SOURCE.glb TARGET.glb OUT.glb [--axe] [--armature-scale S]
+       [--clips a,b] [--keep-target]
 
 Each bone's animated world rotation is taken relative to the source rest pose and
 applied on top of the target's rest pose, so rigs whose bones point differently at
@@ -8,6 +9,9 @@ rest still move the same way. Hips translation is scaled by the hips' rest heigh
 --axe copies the source's BattleAxe node (mesh, materials, texture) into the
 target's right hand. --armature-scale sets the target Armature node's scale, so
 the model can share the source's per-enemy scale.
+--clips a,b copies only those source clips. --keep-target keeps the target's
+own clips (a copied clip replaces the target's clip of the same name), so a new
+clip can be added to a model that already has the duel clips.
 """
 import json
 import struct
@@ -118,6 +122,10 @@ def main():
     arm_scale = None
     if "--armature-scale" in sys.argv:
         arm_scale = float(sys.argv[sys.argv.index("--armature-scale") + 1])
+    only = None
+    if "--clips" in sys.argv:
+        only = set(sys.argv[sys.argv.index("--clips") + 1].split(","))
+    keep = "--keep-target" in sys.argv
     S, T = Glb(src_p), Glb(dst_p)
     rs, rt = rig(S), rig(T)
     seq_s, seq_t = order(rs), order(rt)
@@ -126,8 +134,10 @@ def main():
     hips = "mixamorig:Hips"
     h_ratio = rt[hips][3][1] / rs[hips][3][1]
     name_of = {rs[n][0]: n for n in rs}
-    T.j["animations"] = []
-    for a in S.j["animations"]:
+    copied = [a for a in S.j["animations"] if only is None or a["name"] in only]
+    names = {a["name"] for a in copied}
+    T.j["animations"] = [a for a in T.j.get("animations", []) if keep and a["name"] not in names]
+    for a in copied:
         rot_keys, hip_t = {}, None
         times = None
         for ch in a["channels"]:

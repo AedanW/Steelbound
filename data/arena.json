@@ -101,7 +101,7 @@
   },
   "compare_enemy": "orc_tripo",
   "compare": {
-    "_note": "Practice menu > Compare looks. figures: each an enemy id (uses its model and scale) or a GLB path with height_m; look painted or toon (Light T cycles light_presets on every figure); label and sub are shown above it. spacing_m is the distance between figures; with more than two the camera uses wide_camera_pos. fov: the Compare camera's lens (narrow and far back, so figures at the sides aren't stretched).",
+    "_note": "Practice menu > Compare looks. figures: each an enemy id (uses its model and scale) or a GLB path with height_m; look painted or toon (Light T cycles light_presets on every figure); label and sub are shown above it. spacing_m is the distance between figures; with more than two the camera uses wide_camera_pos. fov: the Compare camera's lens (narrow and far back, so figures at the sides aren't stretched). idle_clip: the clip figures idle in (Godot imports menace_loop as \"menace\") (falls back to idle_guard); Pose (P) switches it and the bare rest pose.",
     "gap_m": 0.95,
     "camera_pos": [
       0,
@@ -144,7 +144,7 @@
         "height_m": 2.55,
         "look": "painted",
         "label": "Orc V3",
-        "sub": "rigged, borrowed duel clips"
+        "sub": "rigged"
       }
     ],
     "weapon": {
@@ -171,7 +171,8 @@
         -0.01787192,
         0.01467057
       ]
-    }
+    },
+    "idle_clip": "menace"
   },
   "light_presets": [
     {

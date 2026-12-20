@@ -1693,7 +1693,7 @@ func _draw_compare(size: Vector2, font: Font) -> void:
 	if not tints.is_empty():
 		var tt: Dictionary = tints[posmod(compare_tint, tints.size())]
 		tname = "Light: %s  (%d/%d)" % [tt.get("name", "?"), posmod(compare_tint, tints.size()) + 1, tints.size()]
-	for pair in [[_compare_tint_rect(), tname], [_compare_back_rect(), "Back"], [_compare_pose_rect(), "Pose: Rest" if compare_rest else "Pose: Guard"]]:
+	for pair in [[_compare_tint_rect(), tname], [_compare_back_rect(), "Back"], [_compare_pose_rect(), "Pose: Rest" if compare_rest else "Pose: Idle"]]:
 		var r: Rect2 = pair[0]
 		draw_rect(r, Color(0.06, 0.03, 0.08, 0.55))
 		draw_rect(r, Color(1, 0.8, 0.4, 0.8), false, 2.0)
