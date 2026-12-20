@@ -852,6 +852,11 @@ func _build_compare() -> void:
 			model.scale = Vector3.ONE * float(f.get("scale", 1.0))
 		var parts: Array = _apply_ink(model, f.get("entry", {}))
 		compare_parts.append_array(parts)
+		var wpn: Dictionary = cc.get("weapon", {})
+		if not wpn.is_empty():
+			var wparts: Array = _arm_figure(model, f, wpn)
+			parts.append_array(wparts)
+			compare_parts.append_array(wparts)
 		var look := str(f.get("look", "painted"))
 		looks.append([parts, look])
 		if look == "toon":
@@ -879,6 +884,73 @@ func _build_compare() -> void:
 	if scene_set != null:
 		scene_set.align_backdrop(camera)
 	_on_compare_pose(duel.compare_rest)
+
+
+## Puts the Compare weapon (arena.json compare.weapon) in a figure's right
+## hand. Rigged figures: on the axe's weapon bone "BattleAxe" (hiding the axe),
+## or, on rigs without it, a bone attachment on the right hand holding the
+## weapon in the same skeleton-space direction (weapon.bone_rest_skeleton,
+## Shaded OG's BattleAxe rest frame, with its offset from the hand). Unrigged figures: at
+## the figure's "hand" point (model units), held point-down (weapon.hang_deg).
+## The weapon's length is length_frac of the figure's height; grip is where the
+## hand holds it, as a fraction of its height from the pommel.
+func _arm_figure(model: Node3D, f: Dictionary, w: Dictionary) -> Array:
+	if not ResourceLoader.exists(str(w.get("path", ""))):
+		return []
+	for n in w.get("hide_nodes", []):
+		for x in model.find_children(str(n), "MeshInstance3D", true, false):
+			(x as Node3D).visible = false
+	var sword: Node3D = (load(str(w["path"])) as PackedScene).instantiate()
+	var fig_h := _model_height(model)
+	var length := float(w.get("length_frac", 0.5)) * fig_h
+	var grip := float(w.get("grip", 0.32))
+	var holder: Node3D
+	var unit_xf := Transform3D()  # the holder's frame in world space, worked out from the rest pose
+	var sk_list := model.find_children("*", "Skeleton3D", true, false)
+	var basis_extra := Basis(Vector3.UP, deg_to_rad(float(w.get("edge_turn_deg", 90.0))))
+	if sk_list.is_empty():
+		holder = Node3D.new()
+		model.add_child(holder)
+		var hp: Array = f.get("hand", [0, 0.4, 0])
+		holder.position = Vector3(hp[0], hp[1], hp[2])
+		unit_xf = model.global_transform
+		basis_extra = Basis(Vector3.RIGHT, deg_to_rad(float(w.get("hang_deg", 165.0)))) * basis_extra
+	else:
+		var sk: Skeleton3D = sk_list[0]
+		var att := BoneAttachment3D.new()
+		var axe_bone := sk.find_bone("BattleAxe")
+		if axe_bone >= 0:
+			att.bone_name = "BattleAxe"
+			sk.add_child(att)
+			holder = att
+			unit_xf = sk.global_transform * sk.get_bone_global_rest(axe_bone)
+		else:
+			var hand := -1
+			for b in sk.get_bone_count():
+				if sk.get_bone_name(b).ends_with("RightHand"):
+					hand = b
+			if hand < 0:
+				sword.queue_free()
+				return []
+			att.bone_name = sk.get_bone_name(hand)
+			sk.add_child(att)
+			var off := Node3D.new()
+			att.add_child(off)
+			# the weapon frame in skeleton space at rest (Shaded OG's axe bone), placed at
+			# this rig's hand: the same direction on every rig, whatever its hand bone's axes
+			var r: Array = w.get("bone_rest_skeleton", [])
+			var hg := sk.get_bone_global_rest(hand)
+			if r.size() == 12:
+				var want := Transform3D(Basis(Vector3(r[0], r[1], r[2]), Vector3(r[3], r[4], r[5]), Vector3(r[6], r[7], r[8])), hg.origin + Vector3(r[9], r[10], r[11]))
+				off.transform = hg.affine_inverse() * want
+			holder = off
+			unit_xf = sk.global_transform * sk.get_bone_global_rest(hand) * off.transform
+	holder.add_child(sword)
+	# scale in the holder's frame so the sword's world length is `length`
+	var unit := unit_xf.basis.get_scale().y
+	var s := length / maxf(unit, 0.0001)
+	sword.transform = Transform3D(basis_extra.scaled(Vector3.ONE * s), basis_extra * Vector3(0, -grip * s, 0))
+	return _apply_ink(sword, {})
 
 
 ## The Compare looks figures from arena.json compare.figures: each names an
